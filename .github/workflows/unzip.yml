@@ -20,7 +20,10 @@ jobs:
 
       - name: Find and unzip any zip in root
         id: find_zip
+        shell: bash
         run: |
+          set -euxo pipefail
+
           ZIP=$(find . -maxdepth 1 -name "*.zip" -type f | head -1)
           if [ -z "$ZIP" ]; then
             echo "❌ No zip file found in root"
@@ -29,32 +32,42 @@ jobs:
           echo "Found: $ZIP"
           echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
 
-          # استخراج در پوشه موقت
           rm -rf _tmp_unzip
           mkdir -p _tmp_unzip
           unzip -o "$ZIP" -d _tmp_unzip
 
-          # اگر فقط یک پوشه در خروجی بود، محتوایش را به ریشه منتقل کن
+          echo "---- _tmp_unzip contents ----"
+          ls -la _tmp_unzip
+
           ENTRIES=$(ls -A _tmp_unzip | wc -l)
           if [ "$ENTRIES" -eq 1 ] && [ -d "_tmp_unzip/$(ls -A _tmp_unzip)" ]; then
-            echo "Single folder detected — flattening to root"
             SRC="_tmp_unzip/$(ls -A _tmp_unzip)"
-            # انتقال همه فایل‌ها و پوشه‌های مخفی هم
-            shopt -s dotglob
-            mv "$SRC"/* .
-            shopt -u dotglob
+            echo "Single folder detected: $SRC — flattening to root"
+
+            # اگر پوشه‌ی هم‌نام از قبل در ریشه هست، حذفش کن تا تداخل نباشد
+            TOP_NAME=$(basename "$SRC")
+            if [ -d "./$TOP_NAME" ]; then
+              echo "Removing existing ./$TOP_NAME to avoid conflict"
+              rm -rf "./$TOP_NAME"
+            fi
+
+            # کپی امن (cp -a) به‌جای mv تا خطای overwrite ندهد
+            shopt -s dotglob nullglob
+            cp -a "$SRC"/* .
+            shopt -u dotglob nullglob
           else
             echo "Multiple entries — moving all to root"
-            shopt -s dotglob
-            mv _tmp_unzip/* .
-            shopt -u dotglob
+            shopt -s dotglob nullglob
+            cp -a _tmp_unzip/* .
+            shopt -u dotglob nullglob
           fi
 
           rm -rf _tmp_unzip
-          echo "✅ Extracted files in root:"
+          echo "✅ Root contents after extraction:"
           ls -la
 
       - name: Commit and push
+        if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
