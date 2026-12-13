@@ -1,0 +1,8 @@
+.gradle/
+build/
+obj/
+.cxx/
+local.properties
+*.keystore
+*.jks
+app/src/main/jni/openssl/

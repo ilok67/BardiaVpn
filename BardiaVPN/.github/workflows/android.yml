@@ -1,0 +1,51 @@
+name: Android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SSL_REV: openssl-3.6.4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Install NDK
+        run: |
+          NDK_VERSION=$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' app/build.gradle)
+          yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --install "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+      - name: Build OpenSSL
+        run: |
+          git clone --depth 1 -b "$SSL_REV" https://github.com/openssl/openssl.git "$RUNNER_TEMP/openssl"
+          OPENSSL_SRC="$RUNNER_TEMP/openssl" NO_DOCKER=1 bash openssl/build.sh
+      - name: Build debug APK
+        run: bash gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v6
+        with:
+          name: bardiavpn-debug
+          path: app/build/outputs/apk/debug/*.apk
+      - name: Build signed release APK
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          KEYSTORE_PATH="$RUNNER_TEMP/release.keystore" bash gradlew assembleRelease --no-daemon
+      - name: Attach APK to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/release/*.apk
