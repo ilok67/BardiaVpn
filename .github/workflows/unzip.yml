@@ -1,4 +1,4 @@
-name: Unzip Any Zip in Root
+name: Unzip Any Zip in Root (flatten single folder)
 
 on:
   push:
@@ -28,7 +28,31 @@ jobs:
           fi
           echo "Found: $ZIP"
           echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
-          unzip -o "$ZIP" -d .
+
+          # استخراج در پوشه موقت
+          rm -rf _tmp_unzip
+          mkdir -p _tmp_unzip
+          unzip -o "$ZIP" -d _tmp_unzip
+
+          # اگر فقط یک پوشه در خروجی بود، محتوایش را به ریشه منتقل کن
+          ENTRIES=$(ls -A _tmp_unzip | wc -l)
+          if [ "$ENTRIES" -eq 1 ] && [ -d "_tmp_unzip/$(ls -A _tmp_unzip)" ]; then
+            echo "Single folder detected — flattening to root"
+            SRC="_tmp_unzip/$(ls -A _tmp_unzip)"
+            # انتقال همه فایل‌ها و پوشه‌های مخفی هم
+            shopt -s dotglob
+            mv "$SRC"/* .
+            shopt -u dotglob
+          else
+            echo "Multiple entries — moving all to root"
+            shopt -s dotglob
+            mv _tmp_unzip/* .
+            shopt -u dotglob
+          fi
+
+          rm -rf _tmp_unzip
+          echo "✅ Extracted files in root:"
+          ls -la
 
       - name: Commit and push
         run: |
@@ -38,6 +62,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "chore: unzip $(basename '${{ steps.find_zip.outputs.zip_path }}') to root"
+            git commit -m "chore: unzip $(basename '${{ steps.find_zip.outputs.zip_path }}') flattened to root"
             git push
           fi
