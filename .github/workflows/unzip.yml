@@ -1,9 +1,9 @@
-name: Unzip BardiaVpn
+name: Unzip Any Zip in Root
 
 on:
   push:
     paths:
-      - 'BardiaVpn.zip'
+      - '*.zip'
   workflow_dispatch:
 
 permissions:
@@ -18,17 +18,19 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Unzip BardiaVpn.zip to root
+      - name: Find and unzip any zip in root
+        id: find_zip
         run: |
-          if [ ! -f "BardiaVpn.zip" ]; then
-            echo "❌ BardiaVpn.zip not found in root"
+          ZIP=$(find . -maxdepth 1 -name "*.zip" -type f | head -1)
+          if [ -z "$ZIP" ]; then
+            echo "❌ No zip file found in root"
             exit 1
           fi
-          unzip -o BardiaVpn.zip -d .
-          echo "✅ Extracted files:"
-          ls -la
+          echo "Found: $ZIP"
+          echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
+          unzip -o "$ZIP" -d .
 
-      - name: Commit and push extracted files
+      - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -36,6 +38,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "chore: unzip BardiaVpn.zip to root"
+            git commit -m "chore: unzip $(basename '${{ steps.find_zip.outputs.zip_path }}') to root"
             git push
           fi
