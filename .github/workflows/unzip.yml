@@ -1,80 +1,36 @@
-name: Unzip Any Zip in Root (flatten single folder)
+name: Move BardiaVPN to root
 
 on:
   push:
     paths:
-      - '*.zip'
+      - ".github/workflows/move-to-root.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  unzip:
+  move:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Find and unzip any zip in root
-        id: find_zip
-        shell: bash
-        run: |
-          set -euxo pipefail
-
-          ZIP=$(find . -maxdepth 1 -name "*.zip" -type f | head -1)
-          if [ -z "$ZIP" ]; then
-            echo "❌ No zip file found in root"
-            exit 1
-          fi
-          echo "Found: $ZIP"
-          echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
-
-          rm -rf _tmp_unzip
-          mkdir -p _tmp_unzip
-          unzip -o "$ZIP" -d _tmp_unzip
-
-          echo "---- _tmp_unzip contents ----"
-          ls -la _tmp_unzip
-
-          ENTRIES=$(ls -A _tmp_unzip | wc -l)
-          if [ "$ENTRIES" -eq 1 ] && [ -d "_tmp_unzip/$(ls -A _tmp_unzip)" ]; then
-            SRC="_tmp_unzip/$(ls -A _tmp_unzip)"
-            echo "Single folder detected: $SRC — flattening to root"
-
-            # اگر پوشه‌ی هم‌نام از قبل در ریشه هست، حذفش کن تا تداخل نباشد
-            TOP_NAME=$(basename "$SRC")
-            if [ -d "./$TOP_NAME" ]; then
-              echo "Removing existing ./$TOP_NAME to avoid conflict"
-              rm -rf "./$TOP_NAME"
-            fi
-
-            # کپی امن (cp -a) به‌جای mv تا خطای overwrite ندهد
-            shopt -s dotglob nullglob
-            cp -a "$SRC"/* .
-            shopt -u dotglob nullglob
-          else
-            echo "Multiple entries — moving all to root"
-            shopt -s dotglob nullglob
-            cp -a _tmp_unzip/* .
-            shopt -u dotglob nullglob
-          fi
-
-          rm -rf _tmp_unzip
-          echo "✅ Root contents after extraction:"
-          ls -la
-
-      - name: Commit and push
-        if: success()
+      - uses: actions/checkout@v4
+      - name: Move BardiaVPN contents to repository root
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: unzip $(basename '${{ steps.find_zip.outputs.zip_path }}') flattened to root"
-            git push
+          if [ -d BardiaVPN ]; then
+            if [ -d BardiaVPN/.github/workflows ]; then
+              mkdir -p .github/workflows
+              for f in BardiaVPN/.github/workflows/*; do
+                git mv "$f" .github/workflows/
+              done
+              rm -rf BardiaVPN/.github
+            fi
+            for f in BardiaVPN/* BardiaVPN/.[!.]*; do
+              [ -e "$f" ] && git mv "$f" .
+            done
+            rmdir BardiaVPN
           fi
+          git rm -f .github/workflows/move-to-root.yml
+          git commit -m "Move BardiaVPN contents to repository root"
+          git push
