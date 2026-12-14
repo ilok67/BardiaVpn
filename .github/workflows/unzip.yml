@@ -3,7 +3,7 @@ name: Move BardiaVPN to root
 on:
   push:
     paths:
-      - ".github/workflows/move-to-root.yml"
+      - ".github/workflows/unzip.yml"
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,6 @@ jobs:
             done
             rmdir BardiaVPN
           fi
-          git rm -f .github/workflows/move-to-root.yml
+          git rm -f .github/workflows/unzip.yml
           git commit -m "Move BardiaVPN contents to repository root"
           git push
