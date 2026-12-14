@@ -1,29 +1,36 @@
-name: Move BardiaVPN to root
+name: Copy libbox.aar from strongswan fork
 
 on:
+  workflow_dispatch:
   push:
     paths:
-      - ".github/workflows/move-to-root.yml"
-  workflow_dispatch:
+      - ".github/workflows/libbox.yml"
 
 permissions:
   contents: write
 
 jobs:
-  move:
+  copy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Move BardiaVPN contents to repository root
+      - name: Checkout strongswan fork (libbox only)
+        uses: actions/checkout@v4
+        with:
+          repository: ilok67/strongswan
+          ref: master
+          path: strongswan-src
+          sparse-checkout: |
+            src/frontends/android/app/libs
+      - name: Copy libbox.aar
+        run: |
+          mkdir -p app/libs
+          cp strongswan-src/src/frontends/android/app/libs/libbox.aar app/libs/libbox.aar
+          ls -lh app/libs/
+      - name: Commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -d BardiaVPN ]; then
-            for f in BardiaVPN/* BardiaVPN/.[!.]*; do
-              [ -e "$f" ] || continue
-              [ "$f" = "BardiaVPN/.github" ] && continue
-              git mv "$f" .
-            done
-            git commit -m "Move BardiaVPN contents to repository root"
-            git push
-          fi
+          git add -f app/libs/libbox.aar
+          git commit -m "Add libbox.aar from ilok67/strongswan" || echo "nothing to commit"
+          git push
