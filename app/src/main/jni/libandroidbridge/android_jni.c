@@ -39,8 +39,8 @@ static struct {
 	{ "libtnccs.so", NULL },
 	{ "libimcv.so", NULL },
 #endif
-	{ "libcharon.so", NULL },
-	{ "libipsec.so", NULL },
+    { "libbcore.so", NULL },
+    { "libbike.so", NULL },
 };
 
 jclass *android_charonvpnservice_class;
