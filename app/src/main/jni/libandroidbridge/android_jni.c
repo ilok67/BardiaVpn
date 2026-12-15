@@ -32,15 +32,15 @@ static struct {
 	char name[32];
 	void *handle;
 } libs[] = {
-	{ "libstrongswan.so", NULL },
+	{ "libbcore.so", NULL },
 #ifdef USE_BYOD
 	{ "libtpmtss.so", NULL },
 	{ "libtncif.so", NULL },
 	{ "libtnccs.so", NULL },
 	{ "libimcv.so", NULL },
 #endif
-    { "libbcore.so", NULL },
-    { "libbike.so", NULL },
+	{ "libbike.so", NULL },
+	{ "libipsec.so", NULL },
 };
 
 jclass *android_charonvpnservice_class;
