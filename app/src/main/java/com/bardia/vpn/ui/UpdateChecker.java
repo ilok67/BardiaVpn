@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 public final class UpdateChecker
 {
 	private static final String API =
-		"https://api.github.com/repos/ilok67/strongswan/releases/latest";
+		"https://api.github.com/repos/ilok67/bardiavpn/releases/latest";
 
 	public static class Result
 	{
