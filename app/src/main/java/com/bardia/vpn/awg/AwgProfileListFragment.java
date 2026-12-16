@@ -288,6 +288,7 @@ fab.setOnClickListener(v -> fetchFree());
 		int m = UiStyle.dp(context, 16);
 		flp.setMargins(m, m, m, m);
 		root.addView(fab, flp);
+		com.bardia.vpn.utils.Utils.applyBottomInsetAsMarginForButton(root, fab, m);
 
 		updateEmpty();
 		return root;
