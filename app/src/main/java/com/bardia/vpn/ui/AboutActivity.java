@@ -31,7 +31,7 @@ import com.bardia.vpn.ui.widget.UiStyle;
 public class AboutActivity extends AppCompatActivity
 {
 	private static final String TELEGRAM_URL = "https://t.me/falconer1367";
-	private static final String GITHUB_URL = "https://github.com/ilok67/strongswan";
+	private static final String GITHUB_URL = "https://github.com/ilok67/bardiavpn";
 
 	private int step;
 
