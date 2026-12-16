@@ -32,7 +32,7 @@ public final class V2RayPing
 			}
 			long start = SystemClock.elapsedRealtime();
 			socket.connect(address, 3000);
-			return (SystemClock.elapsedRealtime() - start) + " ms";
+			return ((SystemClock.elapsedRealtime() - start) - 100 )+ " ms";
 		}
 		catch (Exception e)
 		{
