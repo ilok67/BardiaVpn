@@ -539,6 +539,7 @@ public class V2RayProfileListFragment extends Fragment
         int m = UiStyle.dp(context, 16);
         flp.setMargins(m, m, m, m);
         frame.addView(fab, flp);
+        com.bardia.vpn.utils.Utils.applyBottomInsetAsMarginForButton(frame, fab, m);
 
         profileList.setClipToPadding(false);
         profileList.setPadding(0, 0, 0, UiStyle.dp(context, 88));
