@@ -117,4 +117,29 @@ public class Utils
 			return WindowInsetsCompat.CONSUMED;
 		});
 	}
+
+	/**
+	 * Keep a floating button above the system navigation bar: the bottom
+	 * system inset is added to the button's bottom margin. The listener is set
+	 * on the parent so the insets reach it even if a sibling consumes them.
+	 *
+	 * @param parent    parent view that contains the button
+	 * @param button    the floating button (child of parent, with margin layout params)
+	 * @param baseMargin bottom margin (px) to keep above the inset
+	 */
+	public static void applyBottomInsetAsMarginForButton(View parent, View button, int baseMargin)
+	{
+		ViewCompat.setOnApplyWindowInsetsListener(parent, (v, windowInsets) -> {
+			Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+			ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams)button.getLayoutParams();
+			int bottom = baseMargin + insets.bottom;
+			if (mlp.bottomMargin != bottom)
+			{
+				mlp.bottomMargin = bottom;
+				button.setLayoutParams(mlp);
+			}
+			return windowInsets;
+		});
+		ViewCompat.requestApplyInsets(parent);
+	}
 }
