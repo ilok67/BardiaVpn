@@ -235,6 +235,7 @@ private final androidx.activity.result.ActivityResultLauncher<String[]> mImportL
 			int m = (int) (16 * getResources().getDisplayMetrics().density);
 			flp.setMargins(m, m, m, m);
 			root.addView(fab, flp);
+			Utils.applyBottomInsetAsMarginForButton(root, fab, m);
 			mListView.setPadding(0, 0, 0, (int) (88 * getResources().getDisplayMetrics().density));
 			// hide FAB when empty (empty view shows the button)
 			mListView.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
