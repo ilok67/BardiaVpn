@@ -1,0 +1,469 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import 'backup.dart';
+import 'ikev2.dart';
+import 'ping.dart';
+import 'profile.dart';
+import 'v2ray.dart';
+
+const appVersion = '1.0.0';
+
+void main() {
+  runApp(const BardiaApp());
+}
+
+class BardiaApp extends StatelessWidget {
+  const BardiaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'BardiaVpn',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark(useMaterial3: true).copyWith(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF4ADE80),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: const Directionality(
+        textDirection: TextDirection.rtl,
+        child: HomePage(),
+      ),
+    );
+  }
+}
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  List<VpnProfile> _profiles = [];
+  final Map<String, int?> _pings = {};
+  String? _connectedId;
+  String? _busyId;
+  bool _pinging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ProfileStore.load().then((list) {
+      if (mounted) setState(() => _profiles = list);
+    });
+  }
+
+  Future<void> _save() => ProfileStore.save(_profiles);
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _importFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['bvp', 'sswan', 'json', 'txt'],
+    );
+    final path = result?.files.single.path;
+    if (path == null) return;
+    try {
+      final text = await File(path).readAsString();
+      setState(() => _profiles.add(VpnProfile.fromSswan(text)));
+      await _save();
+      _toast('پروفایل اضافه شد');
+    } catch (e) {
+      _toast('فایل پروفایل معتبر نیست');
+    }
+  }
+
+  Future<String?> _askText(String title, String hint) async {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          maxLines: 3,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(hintText: hint),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('لغو')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('افزودن')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addLink() async {
+    final link = await _askText(
+        'افزودن لینک V2Ray', 'vless://  vmess://  trojan://  ss://');
+    if (link == null || link.isEmpty) return;
+    setState(() => _profiles.add(VpnProfile.fromLink(link)));
+    await _save();
+  }
+
+  static const _ikev2SubBase =
+      'https://suvpnex.iloktest6.workers.dev/api/profiles';
+
+  Future<void> _fetchServers() async {
+    final location = await _askText('گرفتن سرور IKEv2', 'BG');
+    if (location == null) return;
+    final code = location.isEmpty ? 'BG' : location.toUpperCase();
+    try {
+      final fetched =
+          await Backup.fetchIkev2Subscription('$_ikev2SubBase?location=$code');
+      final known = _profiles.map((p) => p.id).toSet();
+      var added = 0;
+      for (final profile in fetched) {
+        if (known.add(profile.id)) {
+          _profiles.add(profile);
+          added++;
+        }
+      }
+      setState(() {});
+      await _save();
+      _toast('$added سرور اضافه شد');
+    } catch (e) {
+      _toast('گرفتن سرور ناموفق بود');
+    }
+  }
+
+  Future<void> _addSubscription() async {
+    final url = await _askText('سابسکریپشن', 'https://...');
+    if (url == null || url.isEmpty) return;
+    try {
+      final links = await Backup.fetchSubscription(url);
+      final known = _profiles.map((p) => p.link).toSet();
+      var added = 0;
+      for (final link in links) {
+        if (known.add(link)) {
+          _profiles.add(VpnProfile.fromLink(link));
+          added++;
+        }
+      }
+      setState(() {});
+      await _save();
+      _toast('$added پروفایل از سابسکریپشن اضافه شد');
+    } catch (e) {
+      _toast('گرفتن سابسکریپشن ناموفق بود');
+    }
+  }
+
+  Future<void> _exportBackup() async {
+    final path = await FilePicker.platform.saveFile(
+      dialogTitle: 'بک‌آپ پروفایل‌ها',
+      fileName: 'bardia-vpn-backup.bv',
+    );
+    if (path == null) return;
+    await File(path).writeAsString(Backup.exportJson(_profiles));
+    _toast('بک‌آپ ذخیره شد');
+  }
+
+  Future<void> _importBackup() async {
+    final result = await FilePicker.platform.pickFiles();
+    final path = result?.files.single.path;
+    if (path == null) return;
+    try {
+      final imported = Backup.importJson(await File(path).readAsString());
+      final known = _profiles.map((p) => p.id).toSet();
+      var added = 0;
+      for (final p in imported) {
+        if (known.add(p.id)) {
+          _profiles.add(p);
+          added++;
+        }
+      }
+      setState(() {});
+      await _save();
+      _toast('$added پروفایل برگردانده شد');
+    } catch (e) {
+      _toast('فایل بک‌آپ معتبر نیست');
+    }
+  }
+
+  Future<void> _pingAll() async {
+    setState(() => _pinging = true);
+    await Future.wait(_profiles.map((p) async {
+      _pings[p.id] = await ProfilePing.ping(p);
+      if (mounted) setState(() {});
+    }));
+    if (mounted) setState(() => _pinging = false);
+  }
+
+  Future<void> _deleteNoPing() async {
+    final before = _profiles.length;
+    _profiles.removeWhere(
+        (p) => _pings.containsKey(p.id) && _pings[p.id] == null);
+    setState(() {});
+    await _save();
+    _toast('${before - _profiles.length} پروفایل بدون پینگ حذف شد');
+  }
+
+  Future<void> _checkUpdate() async {
+    try {
+      final client = HttpClient();
+      final req = await client.getUrl(Uri.parse(
+          'https://api.github.com/repos/ilok67/BardiaVpn/releases/latest'));
+      req.headers.set(HttpHeaders.userAgentHeader, 'BardiaVpn');
+      final resp = await req.close();
+      final body = await resp.transform(utf8.decoder).join();
+      client.close();
+      final j = jsonDecode(body) as Map<String, dynamic>;
+      final tag = (j['tag_name'] as String? ?? '').replaceFirst('v', '');
+      if (tag.isNotEmpty && tag != appVersion) {
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('نسخه‌ی جدید'),
+            content: Text('نسخه‌ی $tag منتشر شده (فعلی: $appVersion).'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('بستن')),
+              FilledButton(
+                onPressed: () {
+                  Process.run('cmd', ['/c', 'start', '', j['html_url']]);
+                  Navigator.pop(context);
+                },
+                child: const Text('دانلود'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        _toast('آخرین نسخه را داری');
+      }
+    } catch (e) {
+      _toast('بررسی آپدیت ناموفق بود');
+    }
+  }
+
+  Future<void> _editProfile(VpnProfile p) async {
+    final nameController = TextEditingController(text: p.name);
+    var blockIpv6 = p.blockIpv6;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('ویرایش پروفایل'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'نام')),
+              if (p.type == ProfileType.ikev2)
+                CheckboxListTile(
+                  title: const Text('Block IPv6'),
+                  value: blockIpv6,
+                  onChanged: (v) => setLocal(() => blockIpv6 = v ?? false),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('لغو')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('ذخیره')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      setState(() {
+        p.name = nameController.text.trim();
+        p.blockIpv6 = blockIpv6;
+      });
+      await _save();
+    }
+  }
+
+  Future<void> _toggle(VpnProfile p) async {
+    setState(() => _busyId = p.id);
+    try {
+      if (_connectedId == p.id) {
+        if (p.type == ProfileType.ikev2) {
+          await Ikev2.disconnect();
+        } else {
+          await V2Ray.disconnect();
+        }
+        setState(() => _connectedId = null);
+        _toast('قطع شد');
+      } else {
+        if (_connectedId != null) {
+          await Ikev2.disconnect();
+          await V2Ray.disconnect();
+        }
+        if (p.type == ProfileType.ikev2) {
+          await Ikev2.connect(p);
+        } else {
+          await V2Ray.connect(p);
+        }
+        setState(() => _connectedId = p.id);
+        _toast('متصل شد');
+      }
+    } catch (e) {
+      _toast('$e');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('BardiaVpn'),
+        actions: [
+          Row(
+            children: [
+              const Text('TUN'),
+              Switch(
+                value: V2Ray.tunMode,
+                onChanged: (v) => setState(() => V2Ray.tunMode = v),
+              ),
+            ],
+          ),
+          IconButton(
+            icon: _pinging
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.speed),
+            tooltip: 'پینگ همه',
+            onPressed: _pinging ? null : _pingAll,
+          ),
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              switch (value) {
+                case 'subscription':
+                  _addSubscription();
+                case 'backup':
+                  _exportBackup();
+                case 'restore':
+                  _importBackup();
+                case 'delete_no_ping':
+                  _deleteNoPing();
+                case 'update':
+                  _checkUpdate();
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'subscription', child: Text('سابسکریپشن')),
+              PopupMenuItem(value: 'backup', child: Text('بک‌آپ')),
+              PopupMenuItem(value: 'restore', child: Text('برگرداندن بک‌آپ')),
+              PopupMenuItem(
+                  value: 'delete_no_ping',
+                  child: Text('حذف پروفایل‌های بدون پینگ')),
+              PopupMenuItem(value: 'update', child: Text('بررسی آپدیت')),
+            ],
+          ),
+        ],
+      ),
+      body: _profiles.isEmpty
+          ? const Center(
+              child: Text('پروفایلی نیست.\nفایل پروفایل یا لینک V2Ray اضافه کن.',
+                  textAlign: TextAlign.center),
+            )
+          : ListView.builder(
+              itemCount: _profiles.length,
+              itemBuilder: (context, i) {
+                final p = _profiles[i];
+                final connected = _connectedId == p.id;
+                final busy = _busyId == p.id;
+                final ping = _pings[p.id];
+                return Card(
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: ListTile(
+                    leading: Icon(
+                      p.type == ProfileType.ikev2
+                          ? Icons.vpn_key
+                          : Icons.bolt,
+                      color: connected ? const Color(0xFF4ADE80) : null,
+                    ),
+                    title: Text(p.name),
+                    subtitle: Text(
+                      '${p.subtitle}${_pings.containsKey(p.id) ? '   ${ping != null ? '$ping ms' : 'بدون پاسخ'}' : ''}',
+                      textDirection: TextDirection.ltr,
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: busy ? null : () => _editProfile(p),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  setState(() => _profiles.remove(p));
+                                  await _save();
+                                },
+                        ),
+                        FilledButton(
+                          onPressed: busy ? null : () => _toggle(p),
+                          child: busy
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Text(connected ? 'قطع' : 'اتصال'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'fetch',
+            onPressed: _fetchServers,
+            icon: const Icon(Icons.cloud_download),
+            label: const Text('گرفتن سرور'),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            heroTag: 'link',
+            onPressed: _addLink,
+            icon: const Icon(Icons.link),
+            label: const Text('لینک V2Ray'),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            heroTag: 'file',
+            onPressed: _importFile,
+            icon: const Icon(Icons.file_open),
+            label: const Text('فایل پروفایل'),
+          ),
+        ],
+      ),
+    );
+  }
+}
