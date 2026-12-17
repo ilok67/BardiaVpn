@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Copyright (C) 2012-2020 Tobias Brunner
-    Copyright (C) 2012 Giuliano Grassi
-    Copyright (C) 2012 Ralf Sager
 
-    Copyright (C) secunet Security Networks AG
-
-    This program is free software; you can redistribute it and/or modify it
-    under the terms of the GNU General Public License as published by the
-    Free Software Foundation; either version 2 of the License, or (at your
-    option) any later version.  See <http://www.fsf.org/copyleft/gpl.txt>.
-
-    This program is distributed in the hope that it will be useful, but
-    WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
-    or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
-    for more details.
--->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -144,6 +128,7 @@
                 <data android:scheme="file" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/vnd.strongswan.profile" />
+                <data android:mimeType="application/vnd.bardia.profile" />
             </intent-filter>
 
             <!-- Match .sswan by file extension (no MIME provided) -->
@@ -181,6 +166,10 @@
                 <data android:pathPattern=".*\\..*\\..*\\.bv" />
                 <data android:pathPattern=".*\\..*\\.bv" />
                 <data android:pathPattern=".*\\.bv" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.bvp" />
+                <data android:pathPattern=".*\\..*\\..*\\.bvp" />
+                <data android:pathPattern=".*\\..*\\.bvp" />
+                <data android:pathPattern=".*\\.bvp" />
             </intent-filter>
 
             <!-- Match .bv by file extension (no MIME provided) -->
@@ -197,6 +186,10 @@
                 <data android:pathPattern=".*\\..*\\..*\\.bv" />
                 <data android:pathPattern=".*\\..*\\.bv" />
                 <data android:pathPattern=".*\\.bv" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.bvp" />
+                <data android:pathPattern=".*\\..*\\..*\\.bvp" />
+                <data android:pathPattern=".*\\..*\\.bvp" />
+                <data android:pathPattern=".*\\.bvp" />
             </intent-filter>
         </activity>
 
@@ -287,6 +280,16 @@
         </service>
 
         <!-- ==================== Providers ==================== -->
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <provider
             android:name=".data.LogContentProvider"
