@@ -708,6 +708,16 @@ private void checkUpdate(boolean silent)
 			{
 				remote.put("id", remoteId);
 			}
+			String certAlias = profile.getCertificateAlias();
+			if (certAlias != null && !certAlias.isEmpty())
+			{
+				java.security.cert.X509Certificate cert =
+					new com.bardia.vpn.security.LocalCertificateStore().getCertificate(certAlias);
+				if (cert != null)
+				{
+					remote.put("cert", android.util.Base64.encodeToString(cert.getEncoded(), android.util.Base64.NO_WRAP));
+				}
+			}
 			o.put("remote", remote);
 			org.json.JSONObject local = new org.json.JSONObject();
 			String user = profile.getUsername();
@@ -724,9 +734,59 @@ private void checkUpdate(boolean silent)
 			{
 				o.put("local", local);
 			}
+			Integer split = profile.getSplitTunneling();
+			String included = profile.getIncludedSubnets();
+			String excluded = profile.getExcludedSubnets();
+			if (split != null || (included != null && !included.isEmpty()) ||
+				(excluded != null && !excluded.isEmpty()))
+			{
+				org.json.JSONObject st = new org.json.JSONObject();
+				if (split != null)
+				{
+					st.put("block-ipv4", (split & VpnProfile.SPLIT_TUNNELING_BLOCK_IPV4) != 0);
+					st.put("block-ipv6", (split & VpnProfile.SPLIT_TUNNELING_BLOCK_IPV6) != 0);
+				}
+				if (included != null && !included.isEmpty())
+				{
+					st.put("subnets", new org.json.JSONArray(included.split(" ")));
+				}
+				if (excluded != null && !excluded.isEmpty())
+				{
+					st.put("excluded", new org.json.JSONArray(excluded.split(" ")));
+				}
+				o.put("split-tunneling", st);
+			}
+			String base = profile.getName() == null ? "" : profile.getName().replaceAll("[^A-Za-z0-9._-]+", "_");
+			base = base.replaceAll("^[_.]+|[_.]+$", "");
+			if (base.isEmpty())
+			{
+				base = "profile";
+			}
+			java.io.File dir = new java.io.File(requireContext().getCacheDir(), "profiles");
+			if (!dir.exists() && !dir.mkdirs())
+			{
+				throw new java.io.IOException("cannot create " + dir);
+			}
+			java.io.File[] old = dir.listFiles();
+			if (old != null)
+			{
+				for (java.io.File f : old)
+				{
+					f.delete();
+				}
+			}
+			java.io.File file = new java.io.File(dir, base + ".bvp");
+			try (java.io.OutputStream out = new java.io.FileOutputStream(file))
+			{
+				out.write(o.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			}
+			android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(requireContext(),
+				requireContext().getPackageName() + ".fileprovider", file);
 			Intent send = new Intent(Intent.ACTION_SEND);
-			send.setType("text/plain");
-			send.putExtra(Intent.EXTRA_TEXT, o.toString(2));
+			send.setType("application/vnd.bardia.profile");
+			send.putExtra(Intent.EXTRA_STREAM, uri);
+			send.putExtra(Intent.EXTRA_SUBJECT, profile.getName());
+			send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			startActivity(Intent.createChooser(send, getString(R.string.share_title)));
 		}
 		catch (Exception e)
