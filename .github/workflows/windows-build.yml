@@ -149,16 +149,16 @@ jobs:
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri https://github.com/dgiagio/warp/releases/download/v0.3.0/windows-x64.warp-packer.exe -OutFile warp-packer.exe
-          .\warp-packer.exe --arch windows-x64 --input_dir windows-app\build\windows\x64\runner\Release --exec bardia_vpn_windows.exe --output BardiaVpn.exe
-          Get-Item BardiaVpn.exe
+          .\warp-packer.exe --arch windows-x64 --input_dir windows-app\build\windows\x64\runner\Release --exec bardia_vpn_windows.exe --output BardiaVpn-x64.exe
+          Get-Item BardiaVpn-x64.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: BardiaVpn-windows
-          path: BardiaVpn.exe
+          path: BardiaVpn-x64.exe
 
       - name: Attach to release on tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: BardiaVpn.exe
+          files: BardiaVpn-x64.exe
