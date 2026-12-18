@@ -428,6 +428,70 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _openUrl(String url) {
+    Process.start('cmd', ['/c', 'start', '', url]);
+  }
+
+  void _showAbout() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('درباره'),
+        content: const Text(
+          'Bardia VPN (Narouie)\n'
+          'نسخه‌ی $appVersion\n\n'
+          'کلاینت آزاد و متن‌باز VPN با IKEv2 و V2Ray.\n'
+          'استفاده با مسئولیت خودتان است.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => _openUrl('https://t.me/falconer1367'),
+            child: const Text('تلگرام'),
+          ),
+          TextButton(
+            onPressed: () =>
+                _openUrl('https://github.com/ilok67/BardiaVpn'),
+            child: const Text('گیت‌هاب'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showHelp() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('راهنما'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'گرفتن سرور: لوکیشن را انتخاب کنید تا سرورهای IKEv2 آن کشور '
+            'گرفته شوند؛ گزینه‌ی V2Ray سرورهای vmess و ss می‌آورد.\n\n'
+            'لینک V2Ray: لینک vmess یا vless یا trojan یا ss خودتان را '
+            'اضافه کنید.\n\n'
+            'فایل پروفایل: فایل .bvp یا .sswan را انتخاب کنید.\n\n'
+            'سوییچ TUN: وقتی روشن است همه‌ی ترافیک سیستم از VPN رد '
+            'می‌شود؛ وقتی خاموش است فقط پروکسی سیستمی تنظیم می‌شود.\n\n'
+            'دکمه‌ی سرعت بالای صفحه پینگ همه‌ی پروفایل‌ها را می‌گیرد. '
+            'از منوی سه‌نقطه می‌توانید سابسکریپشن اضافه کنید، بک‌آپ '
+            'بگیرید یا برگردانید و آپدیت را بررسی کنید.\n\n'
+            'برنامه برای اتصال به دسترسی ادمین نیاز دارد.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -466,6 +530,10 @@ class _HomePageState extends State<HomePage> {
                   _deleteNoPing();
                 case 'update':
                   _checkUpdate();
+                case 'help':
+                  _showHelp();
+                case 'about':
+                  _showAbout();
               }
             },
             itemBuilder: (context) => const [
@@ -476,6 +544,8 @@ class _HomePageState extends State<HomePage> {
                   value: 'delete_no_ping',
                   child: Text('حذف پروفایل‌های بدون پینگ')),
               PopupMenuItem(value: 'update', child: Text('بررسی آپدیت')),
+              PopupMenuItem(value: 'help', child: Text('راهنما')),
+              PopupMenuItem(value: 'about', child: Text('درباره')),
             ],
           ),
         ],
