@@ -25,10 +25,8 @@ jobs:
         run: |
           curl -LO https://github.com/openssl/openssl/releases/download/openssl-3.6.4/openssl-3.6.4.tar.gz
           curl -LO https://download.strongswan.org/strongswan-6.0.4.tar.bz2
-          curl -LO https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-windows-amd64.zip
           tar xf openssl-3.6.4.tar.gz
           tar xf strongswan-6.0.4.tar.bz2
-          unzip -o sing-box-1.14.9-windows-amd64.zip
           curl -LO https://www.wintun.net/builds/wintun-0.14.1.zip
           unzip -o wintun-0.14.1.zip
 
@@ -79,12 +77,31 @@ jobs:
             --with-strongswan-conf=strongswan.conf
           make -j"$(nproc)"
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build slim sing-box (only the tags BardiaVpn uses)
+        run: |
+          git clone --depth 1 --branch v1.14.9 https://github.com/SagerNet/sing-box.git sing-box-src
+          cd sing-box-src
+          # with_utls: REALITY + uTLS fingerprints; with_gvisor: TUN "mixed" stack
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+            -trimpath \
+            -tags "with_utls,with_gvisor" \
+            -ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=1.14.9" \
+            -o "$GITHUB_WORKSPACE/sing-box.exe" ./cmd/sing-box
+
       - name: Collect cores
         run: |
           mkdir -p cores
+          x86_64-w64-mingw32-strip --strip-all \
+            strongswan-6.0.4/src/charon-svc/charon-svc.exe \
+            strongswan-6.0.4/src/swanctl/swanctl.exe
           cp strongswan-6.0.4/src/charon-svc/charon-svc.exe cores/
           cp strongswan-6.0.4/src/swanctl/swanctl.exe cores/
-          cp sing-box-1.14.9-windows-amd64/sing-box.exe cores/
+          cp sing-box.exe cores/
           cp wintun/bin/amd64/wintun.dll cores/
           for dll in libwinpthread-1.dll libgcc_s_seh-1.dll; do
             f=$(find /usr -name "$dll" -path "*x86_64-w64-mingw32*" 2>/dev/null | head -1)
@@ -113,15 +130,12 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Windows runner and require admin
+      - name: Generate Windows runner
         shell: pwsh
         run: |
           flutter create --platforms=windows --project-name bardia_vpn_windows $env:RUNNER_TEMP\runnergen
           Copy-Item -Recurse $env:RUNNER_TEMP\runnergen\windows windows-app\windows
           Copy-Item $env:RUNNER_TEMP\runnergen\analysis_options.yaml windows-app\ -ErrorAction SilentlyContinue
-          $manifest = "windows-app\windows\runner\runner.exe.manifest"
-          (Get-Content $manifest) -replace 'level="asInvoker"', 'level="requireAdministrator"' | Set-Content $manifest
-          Get-Content $manifest
 
       - name: Build Flutter Windows release
         shell: pwsh
