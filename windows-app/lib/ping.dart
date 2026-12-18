@@ -1,15 +1,13 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'profile.dart';
 
-/// TCP connect latency to the profile server (same idea as Android ping).
 class ProfilePing {
   static (String, int)? _hostPort(VpnProfile p) {
     if (p.type == ProfileType.ikev2) {
       if (p.gateway == null) return null;
-      return (p.gateway!, p.port ?? 500);
+      return (p.gateway!, 443);
     }
     final link = p.link ?? '';
     try {
@@ -25,7 +23,6 @@ class ProfilePing {
     return null;
   }
 
-  /// Returns latency in ms, or null if unreachable.
   static Future<int?> ping(VpnProfile p) async {
     final hp = _hostPort(p);
     if (hp == null) return null;
