@@ -1,13 +1,13 @@
-name: Build Windows (single exe)
+name: Build Windows
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "windows-app/**"
-      - ".github/workflows/windows-build.yml"
+    branches:
+      - main
     tags:
       - "v*"
+      - "[0-9]*"
 
 permissions:
   contents: write
