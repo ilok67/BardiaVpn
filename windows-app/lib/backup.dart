@@ -3,8 +3,6 @@ import 'dart:io';
 
 import 'profile.dart';
 
-/// Backup format compatible with the Android app (ProfileBackup, version 3):
-/// {version, profiles:[ikev2...], links:[v2ray...], awg:[...]}
 class Backup {
   static String exportJson(List<VpnProfile> profiles) {
     final ike = <Map<String, dynamic>>[];
@@ -74,7 +72,6 @@ class Backup {
     return result;
   }
 
-  /// IKEv2 subscription: JSON array of .sswan-format profiles.
   static Future<List<VpnProfile>> fetchIkev2Subscription(String url) async {
     final client = HttpClient();
     try {
@@ -82,7 +79,8 @@ class Backup {
       request.headers.set(HttpHeaders.userAgentHeader, 'BardiaVpn');
       final response = await request.close();
       final body = await response.transform(utf8.decoder).join();
-      final list = jsonDecode(body) as List;
+      final decoded = jsonDecode(body);
+      final list = decoded is List ? decoded : [];
       return list.map((e) {
         final o = (e as Map).cast<String, dynamic>();
         final profile = VpnProfile.fromSswan(jsonEncode(o));
@@ -102,11 +100,10 @@ class Backup {
       final response = await request.close();
       final body = await response.transform(utf8.decoder).join();
       var text = body.trim();
-      // subscriptions are usually base64 of newline-separated links
       if (!text.contains('://')) {
         try {
-          text = utf8.decode(base64Decode(base64.normalize(
-              text.replaceAll(RegExp(r'\s'), ''))));
+          text = utf8.decode(base64Decode(
+              base64.normalize(text.replaceAll(RegExp(r'\s'), ''))));
         } catch (_) {}
       }
       return text
