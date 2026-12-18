@@ -1,23 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 enum ProfileType { ikev2, v2ray }
 
 class VpnProfile {
   String id;
   String name;
   ProfileType type;
-
-  // IKEv2
   String? gateway;
   int? port;
   String? username;
   String? password;
-  String? certBase64; // CA certificate, base64 DER
+  String? certBase64;
   String? remoteId;
   bool blockIpv6;
-
-  // V2Ray
   String? link;
 
   VpnProfile({
@@ -62,14 +60,31 @@ class VpnProfile {
         link: j['link'] as String?,
       );
 
-  /// Parse a .sswan / .bvp profile (strongSwan JSON format).
   factory VpnProfile.fromSswan(String text) {
     final o = jsonDecode(text) as Map<String, dynamic>;
+    if (o.containsKey('gateway') && !o.containsKey('remote')) {
+      final split = o['split'] as int?;
+      return VpnProfile(
+        id: o['uuid'] as String? ??
+            DateTime.now().microsecondsSinceEpoch.toString(),
+        name: o['name'] as String? ?? o['gateway'] as String? ?? 'IKEv2',
+        type: ProfileType.ikev2,
+        gateway: o['gateway'] as String?,
+        port: o['port'] as int?,
+        username: o['username'] as String?,
+        password: o['password'] as String?,
+        certBase64: o['cert'] as String?,
+        remoteId: o['remote_id'] as String?,
+        blockIpv6:
+            split != null ? (split & 2) != 0 : o['block_ipv6'] == true,
+      );
+    }
     final remote = (o['remote'] as Map?)?.cast<String, dynamic>() ?? {};
     final local = (o['local'] as Map?)?.cast<String, dynamic>() ?? {};
     final split = (o['split-tunneling'] as Map?)?.cast<String, dynamic>();
     return VpnProfile(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: o['uuid'] as String? ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
       name: o['name'] as String? ?? remote['addr'] as String? ?? 'IKEv2',
       type: ProfileType.ikev2,
       gateway: remote['addr'] as String?,
@@ -88,8 +103,11 @@ class VpnProfile {
     if (hash >= 0 && hash + 1 < link.length) {
       name = Uri.decodeComponent(link.substring(hash + 1));
     }
+    final body = hash >= 0 ? link.substring(0, hash) : link;
+    final idSeed = body.trim();
+    final id = md5.convert(utf8.encode(idSeed)).toString().substring(0, 16);
     return VpnProfile(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: id,
       name: name,
       type: ProfileType.v2ray,
       link: link.trim(),
@@ -103,7 +121,8 @@ class VpnProfile {
 
 class ProfileStore {
   static File get _file {
-    final appData = Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
+    final appData =
+        Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
     final dir = Directory('$appData\\BardiaVpn');
     if (!dir.existsSync()) dir.createSync(recursive: true);
     return File('${dir.path}\\profiles.json');
