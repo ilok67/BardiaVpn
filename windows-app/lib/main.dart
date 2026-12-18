@@ -62,9 +62,32 @@ class BardiaApp extends StatelessWidget {
       title: 'BardiaVpn',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(useMaterial3: true).copyWith(
+        // Same palette as the Android app (res/values/colors.xml).
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF4ADE80),
           brightness: Brightness.dark,
+        ).copyWith(
+          primary: const Color(0xFF4ADE80),
+          surface: const Color(0xFF0F172A),
+          onSurface: const Color(0xFFF1F5F9),
+        ),
+        scaffoldBackgroundColor: const Color(0xFF0F172A),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF020617),
+          foregroundColor: Color(0xFFF1F5F9),
+        ),
+        cardTheme: CardThemeData(
+          color: const Color(0xFF1E293B),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFF334155)),
+          ),
+        ),
+        dialogTheme: const DialogThemeData(
+          backgroundColor: Color(0xFF1E293B),
+        ),
+        popupMenuTheme: const PopupMenuThemeData(
+          color: Color(0xFF1E293B),
         ),
       ),
       home: const Directionality(
@@ -564,6 +587,13 @@ class _HomePageState extends State<HomePage> {
                 final busy = _busyId == p.id;
                 final ping = _pings[p.id];
                 return Card(
+                  color: connected ? const Color(0xFF163A2A) : null,
+                  shape: connected
+                      ? RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: const BorderSide(color: Color(0xFF4ADE80)),
+                        )
+                      : null,
                   margin:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: ListTile(
