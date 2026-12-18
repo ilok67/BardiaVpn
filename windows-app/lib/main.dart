@@ -26,17 +26,28 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows && !await _isAdmin()) {
     final exe = Platform.resolvedExecutable.replaceAll("'", "''");
-    await Process.start(
+    final r = await Process.run(
       'powershell.exe',
       [
         '-NoProfile',
         '-WindowStyle',
         'Hidden',
         '-Command',
-        "Start-Process -FilePath '$exe' -Verb RunAs",
+        "try { Start-Process -FilePath '$exe' -Verb RunAs -ErrorAction Stop } catch { exit 1 }",
       ],
-      mode: ProcessStartMode.detached,
     );
+    if (r.exitCode != 0) {
+      await Process.run(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          "Add-Type -AssemblyName PresentationFramework; "
+              "[System.Windows.MessageBox]::Show("
+              "'BardiaVpn needs administrator permission to run.', 'BardiaVpn')",
+        ],
+      );
+    }
     exit(0);
   }
   runApp(const BardiaApp());
