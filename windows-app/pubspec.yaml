@@ -1,7 +1,7 @@
 name: bardia_vpn_windows
 description: BardiaVpn for Windows (IKEv2 + V2Ray)
 publish_to: "none"
-version: 1.0.0+1
+version: 6.2.1+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   file_picker: ^8.1.2
+  crypto: ^3.0.3
+  pointycastle: ^3.9.1
 
 dev_dependencies:
   flutter_test:
