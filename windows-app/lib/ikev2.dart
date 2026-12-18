@@ -3,9 +3,6 @@ import 'dart:io';
 import 'cores.dart';
 import 'profile.dart';
 
-/// IKEv2 via strongSwan charon-svc (Windows service) + swanctl.
-/// Supports custom IKE ports and EAP username/password with CA validation,
-/// which the built-in Windows IKEv2 client cannot do.
 class Ikev2 {
   static const serviceName = 'BardiaVpnIKE';
 
@@ -16,11 +13,18 @@ class Ikev2 {
   static Future<ProcessResult> _swanctl(List<String> args) =>
       _run(Cores.path('swanctl.exe'), args);
 
+  static String _escape(String s) => s
+      .replaceAll('\\', '\\\\')
+      .replaceAll('"', '\\"')
+      .replaceAll('\n', '\\n')
+      .replaceAll('\r', '\\r');
+
   static String _pem(String base64Der) {
     final clean = base64Der.replaceAll(RegExp(r'\s'), '');
     final lines = <String>[];
     for (var i = 0; i < clean.length; i += 64) {
-      lines.add(clean.substring(i, i + 64 > clean.length ? clean.length : i + 64));
+      lines.add(clean.substring(
+          i, i + 64 > clean.length ? clean.length : i + 64));
     }
     return '-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----\n';
   }
@@ -28,49 +32,67 @@ class Ikev2 {
   static Future<void> _writeConfig(VpnProfile p) async {
     final caDir = Directory('${Cores.dir.path}\\swanctl\\x509ca');
     if (!caDir.existsSync()) caDir.createSync(recursive: true);
-    if (p.certBase64 != null && p.certBase64!.isNotEmpty) {
+
+    final hasCert = p.certBase64 != null && p.certBase64!.isNotEmpty;
+    if (hasCert) {
       await File('${caDir.path}\\ca.pem').writeAsString(_pem(p.certBase64!));
+    } else {
+      final caFile = File('${caDir.path}\\ca.pem');
+      if (caFile.existsSync()) {
+        try {
+          caFile.deleteSync();
+        } catch (_) {}
+      }
     }
+
     final remoteId = (p.remoteId != null && p.remoteId!.isNotEmpty)
         ? p.remoteId!
         : (p.gateway ?? '');
-    final conf = '''
-connections {
-    bardia {
-        remote_addrs = ${p.gateway}
-        ${p.port != null ? 'remote_port = ${p.port}' : ''}
-        version = 2
-        mobike = yes
-        vips = 0.0.0.0, ::
 
-        local {
-            auth = eap-mschapv2
-            eap_id = ${p.username}
-        }
-
-        remote {
-            auth = pubkey
-            id = $remoteId
-            cacerts = ca.pem
-        }
-
-        children {
-            net {
-                remote_ts = 0.0.0.0/0${p.blockIpv6 ? '' : ', ::/0'}
-                start_action = none
-                dpd_action = restart
-            }
-        }
+    final remoteBlock = StringBuffer()
+      ..writeln('        remote {')
+      ..writeln('            auth = pubkey')
+      ..writeln('            id = ${_escape(remoteId)}');
+    if (hasCert) {
+      remoteBlock.writeln('            cacerts = ca.pem');
     }
-}
+    remoteBlock.writeln('        }');
 
-secrets {
-    eap {
-        id = ${p.username}
-        secret = "${p.password}"
-    }
-}
-''';
+    final portLine =
+        p.port != null ? '        remote_port = ${p.port}\n' : '';
+    final ts = p.blockIpv6 ? '0.0.0.0/0' : '0.0.0.0/0, ::/0';
+
+    final conf = 'connections {\n'
+        '    bardia {\n'
+        '        remote_addrs = ${_escape(p.gateway ?? '')}\n'
+        '$portLine'
+        '        version = 2\n'
+        '        mobike = yes\n'
+        '        vips = 0.0.0.0, ::\n'
+        '\n'
+        '        local {\n'
+        '            auth = eap-mschapv2\n'
+        '            eap_id = ${_escape(p.username ?? '')}\n'
+        '        }\n'
+        '\n'
+        '${remoteBlock.toString()}\n'
+        '        children {\n'
+        '            net {\n'
+        '                remote_ts = $ts\n'
+        '                start_action = none\n'
+        '                dpd_action = restart\n'
+        '            }\n'
+        '        }\n'
+        '    }\n'
+        '}\n'
+        '\n'
+        'secrets {\n'
+        '    eap {\n'
+        '        id = ${_escape(p.username ?? '')}\n'
+        '        secret = "${_escape(p.password ?? '')}"\n'
+        '    }\n'
+        '}\n';
+
     await File('${Cores.dir.path}\\swanctl\\swanctl.conf')
         .writeAsString(conf);
   }
@@ -89,12 +111,11 @@ secrets {
         'BardiaVpn IKE service',
       ]);
       if (create.exitCode != 0) {
-        throw Exception('نصب سرویس ناموفق بود: ${create.stdout} ${create.stderr}');
+        throw Exception(
+            'نصب سرویس ناموفق بود (احتمالاً نیاز به Run as Administrator):\n${create.stdout}\n${create.stderr}');
       }
     }
-    // start if not running (exit code 1056 = already running, ignore)
     await _run('sc.exe', ['start', serviceName]);
-    // give charon-svc a moment to open the vici socket
     await Future<void>.delayed(const Duration(seconds: 2));
   }
 
@@ -103,9 +124,13 @@ secrets {
     await _writeConfig(p);
     await _ensureService();
     var r = await _swanctl(['--load-creds', '--noprompt']);
-    if (r.exitCode != 0) throw Exception('load-creds: ${r.stdout} ${r.stderr}');
+    if (r.exitCode != 0) {
+      throw Exception('load-creds: ${r.stdout} ${r.stderr}');
+    }
     r = await _swanctl(['--load-conns']);
-    if (r.exitCode != 0) throw Exception('load-conns: ${r.stdout} ${r.stderr}');
+    if (r.exitCode != 0) {
+      throw Exception('load-conns: ${r.stdout} ${r.stderr}');
+    }
     r = await _swanctl(['--initiate', '--child', 'net']);
     if (r.exitCode != 0) {
       throw Exception('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}');
@@ -113,7 +138,9 @@ secrets {
   }
 
   static Future<void> disconnect() async {
-    await _swanctl(['--terminate', '--ike', 'bardia']);
+    try {
+      await _swanctl(['--terminate', '--ike', 'bardia']);
+    } catch (_) {}
   }
 
   static Future<bool> isConnected() async {
