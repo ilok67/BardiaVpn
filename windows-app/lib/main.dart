@@ -13,7 +13,32 @@ import 'v2ray.dart';
 
 const appVersion = '6.2.1';
 
-void main() {
+Future<bool> _isAdmin() async {
+  try {
+    final r = await Process.run('fltmc', []);
+    return r.exitCode == 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows && !await _isAdmin()) {
+    final exe = Platform.resolvedExecutable.replaceAll("'", "''");
+    await Process.start(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        "Start-Process -FilePath '$exe' -Verb RunAs",
+      ],
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
+  }
   runApp(const BardiaApp());
 }
 
