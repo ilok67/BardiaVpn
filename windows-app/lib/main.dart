@@ -501,7 +501,9 @@ class _HomePageState extends State<HomePage> {
             'لینک V2Ray: لینک vmess یا vless یا trojan یا ss خودتان را '
             'اضافه کنید.\n\n'
             'فایل پروفایل: فایل .bvp یا .sswan را انتخاب کنید.\n\n'
-            'سوییچ TUN: وقتی روشن است همه‌ی ترافیک سیستم از VPN رد '
+            'سوییچ TUN فقط برای V2Ray است؛ IKEv2 همیشه همه‌ی ترافیک '
+            'سیستم را از تونل رد می‌کند. در V2Ray وقتی TUN روشن است '
+            'همه‌ی ترافیک سیستم از VPN رد '
             'می‌شود؛ وقتی خاموش است پروکسی سیستمی روی 127.0.0.1:2080 '
             'تنظیم می‌شود (SOCKS5 و HTTP روی همین پورت). برنامه‌هایی '
             'که پروکسی سیستمی را نمی‌خوانند را دستی روی همین آدرس و '
@@ -530,7 +532,7 @@ class _HomePageState extends State<HomePage> {
         actions: [
           Row(
             children: [
-              const Text('TUN'),
+              const Text('TUN (V2Ray)'),
               Switch(
                 value: V2Ray.tunMode,
                 onChanged: (v) => setState(() => V2Ray.tunMode = v),
