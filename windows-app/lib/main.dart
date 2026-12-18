@@ -5,12 +5,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'backup.dart';
+import 'free_servers.dart';
 import 'ikev2.dart';
 import 'ping.dart';
 import 'profile.dart';
 import 'v2ray.dart';
 
-const appVersion = '1.0.0';
+const appVersion = '6.2.1';
 
 void main() {
   runApp(const BardiaApp());
@@ -51,6 +52,7 @@ class _HomePageState extends State<HomePage> {
   String? _connectedId;
   String? _busyId;
   bool _pinging = false;
+  bool _fetching = false;
 
   @override
   void initState() {
@@ -64,8 +66,7 @@ class _HomePageState extends State<HomePage> {
 
   void _toast(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _importFile() async {
@@ -117,29 +118,69 @@ class _HomePageState extends State<HomePage> {
     await _save();
   }
 
-  static const _ikev2SubBase =
-      'https://suvpnex.iloktest6.workers.dev/api/profiles';
+  Future<String?> _pickLocation() async {
+    String selected = FreeServers.locationOptions.first.code;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('گرفتن سرور'),
+          content: SizedBox(
+            width: 360,
+            child: DropdownButtonFormField<String>(
+              value: selected,
+              items: [
+                for (final o in FreeServers.locationOptions)
+                  DropdownMenuItem(
+                    value: o.code,
+                    child: Text(o.label, textDirection: TextDirection.ltr),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) setLocal(() => selected = v);
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('لغو')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, selected),
+                child: const Text('دریافت')),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _fetchServers() async {
-    final location = await _askText('گرفتن سرور IKEv2', 'BG');
+    if (_fetching) return;
+    final location = await _pickLocation();
     if (location == null) return;
-    final code = location.isEmpty ? 'BG' : location.toUpperCase();
+    setState(() => _fetching = true);
     try {
-      final fetched =
-          await Backup.fetchIkev2Subscription('$_ikev2SubBase?location=$code');
+      final fetched = await FreeServers.fetch(location);
       final known = _profiles.map((p) => p.id).toSet();
+      final knownLinks =
+          _profiles.where((p) => p.link != null).map((p) => p.link!).toSet();
       var added = 0;
       for (final profile in fetched) {
-        if (known.add(profile.id)) {
-          _profiles.add(profile);
-          added++;
+        if (profile.type == ProfileType.v2ray && profile.link != null) {
+          if (!knownLinks.add(profile.link!)) continue;
+        } else if (!known.add(profile.id)) {
+          continue;
         }
+        _profiles.add(profile);
+        added++;
       }
       setState(() {});
       await _save();
       _toast('$added سرور اضافه شد');
     } catch (e) {
-      _toast('گرفتن سرور ناموفق بود');
+      _toast('گرفتن سرور ناموفق بود: $e');
+    } finally {
+      if (mounted) setState(() => _fetching = false);
     }
   }
 
@@ -198,17 +239,26 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _pingAll() async {
     setState(() => _pinging = true);
-    await Future.wait(_profiles.map((p) async {
-      _pings[p.id] = await ProfilePing.ping(p);
-      if (mounted) setState(() {});
-    }));
+    const batch = 8;
+    for (var i = 0; i < _profiles.length; i += batch) {
+      final chunk = _profiles.skip(i).take(batch);
+      await Future.wait(chunk.map((p) async {
+        _pings[p.id] = await ProfilePing.ping(p);
+        if (mounted) setState(() {});
+      }));
+    }
     if (mounted) setState(() => _pinging = false);
   }
 
   Future<void> _deleteNoPing() async {
     final before = _profiles.length;
-    _profiles.removeWhere(
-        (p) => _pings.containsKey(p.id) && _pings[p.id] == null);
+    final removedIds = <String>{};
+    _profiles.removeWhere((p) {
+      final drop = _pings.containsKey(p.id) && _pings[p.id] == null;
+      if (drop) removedIds.add(p.id);
+      return drop;
+    });
+    if (removedIds.contains(_connectedId)) _connectedId = null;
     setState(() {});
     await _save();
     _toast('${before - _profiles.length} پروفایل بدون پینگ حذف شد');
@@ -296,6 +346,21 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _deleteProfile(VpnProfile p) async {
+    if (_connectedId == p.id) {
+      try {
+        if (p.type == ProfileType.ikev2) {
+          await Ikev2.disconnect();
+        } else {
+          await V2Ray.disconnect();
+        }
+      } catch (_) {}
+      _connectedId = null;
+    }
+    setState(() => _profiles.remove(p));
+    await _save();
+  }
+
   Future<void> _toggle(VpnProfile p) async {
     setState(() => _busyId = p.id);
     try {
@@ -381,7 +446,8 @@ class _HomePageState extends State<HomePage> {
       ),
       body: _profiles.isEmpty
           ? const Center(
-              child: Text('پروفایلی نیست.\nفایل پروفایل یا لینک V2Ray اضافه کن.',
+              child: Text(
+                  'پروفایلی نیست.\nفایل پروفایل یا لینک V2Ray اضافه کن.',
                   textAlign: TextAlign.center),
             )
           : ListView.builder(
@@ -415,12 +481,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline),
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  setState(() => _profiles.remove(p));
-                                  await _save();
-                                },
+                          onPressed: busy ? null : () => _deleteProfile(p),
                         ),
                         FilledButton(
                           onPressed: busy ? null : () => _toggle(p),
@@ -428,8 +489,8 @@ class _HomePageState extends State<HomePage> {
                               ? const SizedBox(
                                   width: 16,
                                   height: 16,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
                                 )
                               : Text(connected ? 'قطع' : 'اتصال'),
                         ),
@@ -444,9 +505,14 @@ class _HomePageState extends State<HomePage> {
         children: [
           FloatingActionButton.extended(
             heroTag: 'fetch',
-            onPressed: _fetchServers,
-            icon: const Icon(Icons.cloud_download),
-            label: const Text('گرفتن سرور'),
+            onPressed: _fetching ? null : _fetchServers,
+            icon: _fetching
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.cloud_download),
+            label: Text(_fetching ? 'در حال دریافت...' : 'گرفتن سرور'),
           ),
           const SizedBox(height: 12),
           FloatingActionButton.extended(
