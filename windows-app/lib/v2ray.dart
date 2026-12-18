@@ -4,18 +4,18 @@ import 'dart:io';
 import 'cores.dart';
 import 'profile.dart';
 
-/// V2Ray profiles via sing-box core + Windows system proxy.
 class V2Ray {
   static Process? _process;
   static bool tunMode = false;
   static const proxyPort = 2080;
+  static String? _lastError;
 
   static Map<String, dynamic> _outboundFromLink(String link) {
     final uri = Uri.parse(link);
     switch (uri.scheme) {
       case 'vmess':
-        final raw = utf8.decode(base64Decode(
-            base64.normalize(link.substring('vmess://'.length).split('#').first)));
+        final raw = utf8.decode(base64Decode(base64.normalize(
+            link.substring('vmess://'.length).split('#').first)));
         final j = jsonDecode(raw) as Map<String, dynamic>;
         final out = <String, dynamic>{
           'type': 'vmess',
@@ -23,7 +23,8 @@ class V2Ray {
           'server': j['add'],
           'server_port': int.tryParse('${j['port']}') ?? 443,
           'uuid': j['id'],
-          'security': (j['scy'] as String?)?.isNotEmpty == true ? j['scy'] : 'auto',
+          'security':
+              (j['scy'] as String?)?.isNotEmpty == true ? j['scy'] : 'auto',
           'alter_id': int.tryParse('${j['aid']}') ?? 0,
         };
         if (j['tls'] == 'tls') {
@@ -42,7 +43,10 @@ class V2Ray {
             'headers': {'Host': j['host'] ?? ''},
           };
         } else if (j['net'] == 'grpc') {
-          out['transport'] = {'type': 'grpc', 'service_name': j['path'] ?? ''};
+          out['transport'] = {
+            'type': 'grpc',
+            'service_name': j['path'] ?? '',
+          };
         }
         return out;
       case 'vless':
@@ -60,7 +64,8 @@ class V2Ray {
         } else {
           out['password'] = Uri.decodeComponent(uri.userInfo);
         }
-        final security = q['security'] ?? (uri.scheme == 'trojan' ? 'tls' : '');
+        final security =
+            q['security'] ?? (uri.scheme == 'trojan' ? 'tls' : '');
         if (security == 'tls' || security == 'reality') {
           final tls = <String, dynamic>{
             'enabled': true,
@@ -94,8 +99,8 @@ class V2Ray {
         return out;
       case 'ss':
         var rest = link.substring('ss://'.length).split('#').first;
-        String method, password, host;
-        int port;
+        late String method, password, host;
+        late int port;
         if (rest.contains('@')) {
           final at = rest.lastIndexOf('@');
           final userInfo = utf8.decode(base64Decode(base64.normalize(
@@ -107,8 +112,8 @@ class V2Ray {
           host = hp.substring(0, hp.lastIndexOf(':'));
           port = int.parse(hp.substring(hp.lastIndexOf(':') + 1));
         } else {
-          final decoded =
-              utf8.decode(base64Decode(base64.normalize(rest.split('?').first)));
+          final decoded = utf8
+              .decode(base64Decode(base64.normalize(rest.split('?').first)));
           final at = decoded.lastIndexOf('@');
           final userInfo = decoded.substring(0, at);
           final colon = userInfo.indexOf(':');
@@ -137,7 +142,11 @@ class V2Ray {
       'log': {'level': 'warn'},
       'dns': {
         'servers': [
-          {'tag': 'remote', 'address': 'https://1.1.1.1/dns-query', 'detour': 'proxy'},
+          {
+            'tag': 'remote',
+            'address': 'https://1.1.1.1/dns-query',
+            'detour': 'proxy'
+          },
           {'tag': 'local', 'address': '223.5.5.5', 'detour': 'direct'},
         ],
         'final': 'remote',
@@ -169,18 +178,49 @@ class V2Ray {
     final file = File('${Cores.dir.path}\\singbox.json');
     await file.writeAsString(jsonEncode(config));
     await disconnect();
+    final logFile = File('${Cores.dir.path}\\singbox.log');
+    _lastError = null;
     _process = await Process.start(
       Cores.path('sing-box.exe'),
       ['run', '-c', file.path],
       workingDirectory: Cores.dir.path,
     );
+    _process!.stdout.transform(utf8.decoder).listen((line) {
+      try {
+        logFile.writeAsStringSync('$line\n', mode: FileMode.append);
+      } catch (_) {}
+    });
+    _process!.stderr.transform(utf8.decoder).listen((line) {
+      _lastError = line;
+      try {
+        logFile.writeAsStringSync('ERR: $line\n', mode: FileMode.append);
+      } catch (_) {}
+    });
+    _process!.exitCode.then((code) async {
+      if (code != 0) {
+        _lastError ??= 'sing-box exited with code $code';
+        try {
+          logFile.writeAsStringSync(
+              'EXIT: code=$code\n', mode: FileMode.append);
+        } catch (_) {}
+      }
+      _process = null;
+      await _setSystemProxy(false);
+    });
     await Future<void>.delayed(const Duration(seconds: 1));
+    if (_process == null) {
+      final msg = _lastError ?? 'sing-box crashed immediately';
+      throw Exception('V2Ray failed: $msg');
+    }
     if (!tunMode) await _setSystemProxy(true);
   }
 
   static Future<void> disconnect() async {
-    _process?.kill();
+    final p = _process;
     _process = null;
+    try {
+      p?.kill();
+    } catch (_) {}
     await _setSystemProxy(false);
   }
 
@@ -190,14 +230,61 @@ class V2Ray {
     const key =
         r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
     await Process.run('reg.exe', [
-      'add', key, '/v', 'ProxyEnable', '/t', 'REG_DWORD',
-      '/d', enable ? '1' : '0', '/f',
+      'add',
+      key,
+      '/v',
+      'ProxyEnable',
+      '/t',
+      'REG_DWORD',
+      '/d',
+      enable ? '1' : '0',
+      '/f',
     ]);
     if (enable) {
       await Process.run('reg.exe', [
-        'add', key, '/v', 'ProxyServer', '/t', 'REG_SZ',
-        '/d', '127.0.0.1:$proxyPort', '/f',
+        'add',
+        key,
+        '/v',
+        'ProxyServer',
+        '/t',
+        'REG_SZ',
+        '/d',
+        '127.0.0.1:$proxyPort',
+        '/f',
+      ]);
+      await Process.run('reg.exe', [
+        'add',
+        key,
+        '/v',
+        'ProxyOverride',
+        '/t',
+        'REG_SZ',
+        '/d',
+        '<local>;localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*',
+        '/f',
       ]);
     }
+    await _notifyWinInet();
+  }
+
+  static Future<void> _notifyWinInet() async {
+    try {
+      await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        r'''
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinInet {
+  [DllImport("wininet.dll", SetLastError=true)]
+  public static extern bool InternetSetOption(IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);
+}
+"@
+[WinInet]::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0) | Out-Null
+[WinInet]::InternetSetOption([IntPtr]::Zero, 37, [IntPtr]::Zero, 0) | Out-Null
+''',
+      ]);
+    } catch (_) {}
   }
 }
