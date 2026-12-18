@@ -1,6 +1,1 @@
-# BardiaVPN
-
-Android VPN app. Licensed under GPLv2 (see LICENSE and COPYING).
-The IKEv2 engine is derived from strongSwan; original copyright notices are kept in the source files.
-
-Build: see .github/workflows/android.yml
+#بردیا وی پی ان صرفا برای استفاده شخصی خودم تهیه شده ولی بخیل نیستم تو هم دوست داری استفاده کن
