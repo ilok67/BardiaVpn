@@ -76,7 +76,7 @@ public final class UiStyle
 		}
 		tint(share, Color.parseColor("#94A3B8"));
 		tint(edit, Color.parseColor("#94A3B8"));
-		tint(delete, Color.parseColor("#F87171"));
+		tint(delete, Color.parseColor("#94A3B8"));
 		edit.setVisibility(canEdit ? View.VISIBLE : View.GONE);
 		delete.setVisibility(canDelete ? View.VISIBLE : View.GONE);
 		share.setOnClickListener(v -> actions.onShare());
