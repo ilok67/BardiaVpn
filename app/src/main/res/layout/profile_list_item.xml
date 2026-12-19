@@ -68,7 +68,7 @@
             android:padding="8dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_delete"
-            app:tint="#F87171" />
+            app:tint="#94A3B8" />
     </LinearLayout>
 
     <TextView
