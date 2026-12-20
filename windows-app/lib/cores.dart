@@ -36,10 +36,12 @@ class Cores {
       }
     }
     final conf = File(path('strongswan.conf'));
+    final logPath = path('charon.log').replaceAll('\\', '/');
     final confText = [
       'charon-svc {',
       '    filelog {',
-      '        charon-log {',
+      '        charon_log {',
+      '            path = "$logPath"',
       '            default = 1',
       '            ike = 2',
       '            cfg = 2',

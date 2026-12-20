@@ -149,12 +149,7 @@ class V2Ray {
             'path': '/dns-query',
             'detour': 'proxy'
           },
-          {
-            'type': 'udp',
-            'tag': 'local',
-            'server': '223.5.5.5',
-            'detour': 'direct'
-          },
+          {'type': 'udp', 'tag': 'local', 'server': '223.5.5.5'},
         ],
         'final': 'remote',
       },
@@ -180,7 +175,11 @@ class V2Ray {
         _outboundFromLink(p.link!),
         {'type': 'direct', 'tag': 'direct'},
       ],
-      'route': {'final': 'proxy', 'auto_detect_interface': true},
+      'route': {
+        'final': 'proxy',
+        'auto_detect_interface': true,
+        'default_domain_resolver': 'local',
+      },
     };
     final file = File('${Cores.dir.path}\\singbox.json');
     await file.writeAsString(jsonEncode(config));
