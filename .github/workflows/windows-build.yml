@@ -136,6 +136,7 @@ jobs:
           flutter create --platforms=windows --project-name bardia_vpn_windows $env:RUNNER_TEMP\runnergen
           Copy-Item -Recurse $env:RUNNER_TEMP\runnergen\windows windows-app\windows
           Copy-Item $env:RUNNER_TEMP\runnergen\analysis_options.yaml windows-app\ -ErrorAction SilentlyContinue
+          (Get-Content windows-app\windows\runner\main.cpp) -replace 'Size size\(1280, 720\)', 'Size size(520, 760)' | Set-Content windows-app\windows\runner\main.cpp
 
       - name: Build Flutter Windows release
         shell: pwsh
