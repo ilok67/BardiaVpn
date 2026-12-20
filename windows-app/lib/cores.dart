@@ -39,7 +39,7 @@ class Cores {
     final confText = [
       'charon-svc {',
       '    filelog {',
-      '        charon.log {',
+      '        charon-log {',
       '            default = 1',
       '            ike = 2',
       '            cfg = 2',

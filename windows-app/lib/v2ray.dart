@@ -143,11 +143,18 @@ class V2Ray {
       'dns': {
         'servers': [
           {
+            'type': 'https',
             'tag': 'remote',
-            'address': 'https://1.1.1.1/dns-query',
+            'server': '1.1.1.1',
+            'path': '/dns-query',
             'detour': 'proxy'
           },
-          {'tag': 'local', 'address': '223.5.5.5', 'detour': 'direct'},
+          {
+            'type': 'udp',
+            'tag': 'local',
+            'server': '223.5.5.5',
+            'detour': 'direct'
+          },
         ],
         'final': 'remote',
       },
