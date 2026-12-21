@@ -115,12 +115,36 @@ class Ikev2 {
             'نصب سرویس ناموفق بود (احتمالاً نیاز به Run as Administrator):\n${create.stdout}\n${create.stderr}');
       }
     }
+    await _ensureFirewallRule();
     // Restart so the daemon re-reads strongswan.conf and swanctl.conf;
     // a service left running from an older build keeps the old config.
     await _run('sc.exe', ['stop', serviceName]);
     await Future<void>.delayed(const Duration(seconds: 1));
     await _run('sc.exe', ['start', serviceName]);
     await Future<void>.delayed(const Duration(seconds: 2));
+  }
+
+  /// Allow charon-svc.exe through Windows Firewall; without this the
+  /// IKE UDP packets can be silently dropped and the server never
+  /// answers. Delete first so repeated connects do not pile up rules.
+  static Future<void> _ensureFirewallRule() async {
+    const ruleName = 'BardiaVpn IKE';
+    try {
+      await _run('netsh.exe', [
+        'advfirewall', 'firewall', 'delete', 'rule', 'name=$ruleName',
+      ]);
+      for (final dir in ['in', 'out']) {
+        await _run('netsh.exe', [
+          'advfirewall', 'firewall', 'add', 'rule',
+          'name=$ruleName',
+          'dir=$dir',
+          'action=allow',
+          'program=${Cores.path('charon-svc.exe')}',
+          'enable=yes',
+          'profile=any',
+        ]);
+      }
+    } catch (_) {}
   }
 
   static Future<void> connect(VpnProfile p) async {
