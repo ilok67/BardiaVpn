@@ -24,8 +24,10 @@ class ProfilePing {
 
   static Future<int?> ping(VpnProfile p) async {
     if (p.type == ProfileType.ikev2) {
-      if (p.gateway == null || p.gateway!.isEmpty) return null;
-      return _ikePing(p.gateway!, (p.port != null && p.port! > 0) ? p.port! : 500);
+      final host = p.gateway;
+      if (host == null || host.isEmpty) return null;
+      final ports = (p.port != null && p.port! > 0) ? [p.port!] : [500, 4500];
+      return _ikePing(host, ports);
     }
     final hp = _hostPort(p);
     if (hp == null) return null;
@@ -41,11 +43,10 @@ class ProfilePing {
     }
   }
 
-  // Real IKE_SA_INIT probe over UDP, mirroring Android's HostPing.
-  // The old TCP connect to port 443 said nothing about whether the
-  // IKE UDP port answers, so dead/blocked servers still showed a ping.
-  static Future<int?> _ikePing(String host, int port) async {
+  static Future<int?> _ikePing(String host, List<int> ports) async {
     RawDatagramSocket? socket;
+    StreamSubscription<RawSocketEvent>? sub;
+    Timer? timer;
     try {
       final addrs = await InternetAddress.lookup(host)
           .timeout(const Duration(seconds: 2));
@@ -53,49 +54,56 @@ class ProfilePing {
       final addr = addrs.first;
 
       final rnd = Random.secure();
-      final spi = Uint8List.fromList(
-          List.generate(8, (_) => rnd.nextInt(256)));
+      final spi =
+          Uint8List.fromList(List.generate(8, (_) => rnd.nextInt(256)));
       final ike = _buildIkeSaInit(spi, rnd);
+      // Port 4500 expects a 4-byte non-ESP marker in front of the message.
       final natt = Uint8List(ike.length + 4)..setRange(4, ike.length + 4, ike);
 
-      socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-      final sw = Stopwatch()..start();
-      socket.send(ike, addr, port);
-      socket.send(natt, addr, port);
+      final s = await RawDatagramSocket.bind(
+          addr.type == InternetAddressType.IPv6
+              ? InternetAddress.anyIPv6
+              : InternetAddress.anyIPv4,
+          0);
+      socket = s;
 
       final completer = Completer<int?>();
-      late StreamSubscription<RawSocketEvent> sub;
-      final timer = Timer(const Duration(milliseconds: 2500), () {
+      final sw = Stopwatch()..start();
+      timer = Timer(const Duration(milliseconds: 2500), () {
         if (!completer.isCompleted) completer.complete(null);
       });
-      sub = socket.listen((event) {
+      sub = s.listen((event) {
         if (event != RawSocketEvent.read) return;
-        final dg = socket!.receive();
-        if (dg == null) return;
-        if (_isValidResponse(dg.data, spi) && !completer.isCompleted) {
-          completer.complete(sw.elapsedMilliseconds);
+        Datagram? dg;
+        while ((dg = s.receive()) != null) {
+          if (_isValidResponse(dg!.data, spi) && !completer.isCompleted) {
+            completer.complete(sw.elapsedMilliseconds);
+            return;
+          }
         }
       }, onError: (_) {
         if (!completer.isCompleted) completer.complete(null);
       });
 
-      final result = await completer.future;
-      timer.cancel();
-      await sub.cancel();
-      return result;
+      for (final port in ports) {
+        s.send(ike, addr, port);
+        s.send(natt, addr, port);
+      }
+
+      return await completer.future;
     } catch (_) {
       return null;
     } finally {
+      timer?.cancel();
+      await sub?.cancel();
       socket?.close();
     }
   }
 
-  static bool _isValidResponse(Uint8List data, Uint8List spi) {
-    if (_looksLikeIke(data, 0, spi) || _looksLikeIke(data, 4, spi)) {
-      return true;
-    }
-    return data.length >= 28;
-  }
+  // Accept only replies that echo our initiator SPI, with or without the
+  // NAT-T marker, so unrelated UDP traffic cannot fake a successful ping.
+  static bool _isValidResponse(Uint8List data, Uint8List spi) =>
+      _looksLikeIke(data, 0, spi) || _looksLikeIke(data, 4, spi);
 
   static bool _looksLikeIke(Uint8List data, int offset, Uint8List spi) {
     if (data.length < offset + 28) return false;
