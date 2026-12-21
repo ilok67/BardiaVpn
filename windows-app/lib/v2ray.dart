@@ -6,7 +6,7 @@ import 'profile.dart';
 
 class V2Ray {
   static Process? _process;
-  static bool tunMode = false;
+  static bool tunMode = true;
   static const proxyPort = 2080;
   static String? _lastError;
 
