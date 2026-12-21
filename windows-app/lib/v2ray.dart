@@ -232,6 +232,21 @@ class V2Ray {
 
   static bool get isRunning => _process != null;
 
+  /// Clear a leftover system proxy from a previous run that did not
+  /// disconnect cleanly. Only touches the registry if the proxy still
+  /// points at our own address.
+  static Future<void> resetLeftoverProxy() async {
+    try {
+      const key =
+          r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
+      final r = await Process.run(
+          'reg.exe', ['query', key, '/v', 'ProxyServer']);
+      if (r.stdout.toString().contains('127.0.0.1:$proxyPort')) {
+        await _setSystemProxy(false);
+      }
+    } catch (_) {}
+  }
+
   static Future<void> _setSystemProxy(bool enable) async {
     const key =
         r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';

@@ -116,6 +116,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    V2Ray.resetLeftoverProxy();
     ProfileStore.load().then((list) {
       if (mounted) setState(() => _profiles = list);
     });

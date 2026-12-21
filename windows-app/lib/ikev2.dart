@@ -115,6 +115,10 @@ class Ikev2 {
             'نصب سرویس ناموفق بود (احتمالاً نیاز به Run as Administrator):\n${create.stdout}\n${create.stderr}');
       }
     }
+    // Restart so the daemon re-reads strongswan.conf and swanctl.conf;
+    // a service left running from an older build keeps the old config.
+    await _run('sc.exe', ['stop', serviceName]);
+    await Future<void>.delayed(const Duration(seconds: 1));
     await _run('sc.exe', ['start', serviceName]);
     await Future<void>.delayed(const Duration(seconds: 2));
   }
@@ -140,6 +144,9 @@ class Ikev2 {
   static Future<void> disconnect() async {
     try {
       await _swanctl(['--terminate', '--ike', 'bardia']);
+    } catch (_) {}
+    try {
+      await _run('sc.exe', ['stop', serviceName]);
     } catch (_) {}
   }
 
