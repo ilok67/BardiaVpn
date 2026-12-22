@@ -231,6 +231,7 @@ class FreeServers {
 
     final data = (response['data'] as Map?) ?? {};
     final result = <VpnProfile>[];
+    final seen = <String>{};
     for (final key in ['gateways', 'relayGateways']) {
       final gateways = data[key] as List? ?? [];
       for (final raw in gateways) {
@@ -239,12 +240,17 @@ class FreeServers {
         final ip = '${g['ip'] ?? ''}';
         final port = int.tryParse('${g['port']}') ?? 0;
         if (ip.isEmpty || port <= 0) continue;
+        // gateways and relayGateways can list the same server.
+        if (!seen.add('$ip:$port')) continue;
         var loc = '${g['location'] ?? ''}';
         if (loc.isEmpty || loc.toLowerCase() == 'auto') loc = location;
         final cert = _cleanCert('${g['cert'] ?? ''}');
         result.add(VpnProfile(
-          id: _stableId('primary:$ip:$port:$username'),
-          name: '${flagFor(loc)} ${countryName(loc)}',
+          // No username in the id: a fresh account is registered on
+          // every fetch, so including it made the same gateway look
+          // new each time and duplicates piled up.
+          id: _stableId('primary:$ip:$port'),
+          name: '${flagFor(loc)} ${countryName(loc)} ${result.length + 1}',
           type: ProfileType.ikev2,
           gateway: ip,
           port: port,

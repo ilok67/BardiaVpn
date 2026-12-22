@@ -222,22 +222,38 @@ class _HomePageState extends State<HomePage> {
     setState(() => _fetching = true);
     try {
       final fetched = await FreeServers.fetch(location);
-      final known = _profiles.map((p) => p.id).toSet();
-      final knownLinks =
-          _profiles.where((p) => p.link != null).map((p) => p.link!).toSet();
+      final existing = <String, VpnProfile>{};
+      for (final p in _profiles) {
+        existing.putIfAbsent(_dedupKey(p), () => p);
+      }
       var added = 0;
+      var updated = 0;
       for (final profile in fetched) {
-        if (profile.type == ProfileType.v2ray && profile.link != null) {
-          if (!knownLinks.add(profile.link!)) continue;
-        } else if (!known.add(profile.id)) {
+        final old = existing[_dedupKey(profile)];
+        if (old != null) {
+          // Same server already in the list: refresh its credentials
+          // instead of adding a duplicate. A fresh account is
+          // registered on every fetch, so the old ones may expire.
+          if (old.id != _connectedId) {
+            old.name = profile.name;
+            old.username = profile.username;
+            old.password = profile.password;
+            old.certBase64 = profile.certBase64;
+            old.remoteId = profile.remoteId;
+            old.blockIpv6 = profile.blockIpv6;
+            updated++;
+          }
           continue;
         }
+        existing[_dedupKey(profile)] = profile;
         _profiles.add(profile);
         added++;
       }
       setState(() {});
       await _save();
-      _toast('$added سرور اضافه شد');
+      _toast(updated > 0
+          ? '$added سرور اضافه شد، $updated سرور تکراری به‌روز شد'
+          : '$added سرور اضافه شد');
     } catch (e) {
       _toast('گرفتن سرور ناموفق بود: $e');
     } finally {
@@ -323,6 +339,33 @@ class _HomePageState extends State<HomePage> {
     setState(() {});
     await _save();
     _toast('${before - _profiles.length} پروفایل بدون پینگ حذف شد');
+  }
+
+  /// Identity of a server for duplicate detection: the link for
+  /// V2Ray, gateway:port for IKEv2. The profile id alone is not
+  /// enough, older fetched profiles got a new id on every fetch.
+  String _dedupKey(VpnProfile p) {
+    if (p.type == ProfileType.v2ray && p.link != null) {
+      return 'link:${p.link}';
+    }
+    if (p.gateway != null) return '${p.type.name}:${p.gateway}:${p.port}';
+    return 'id:${p.id}';
+  }
+
+  Future<void> _removeDuplicates() async {
+    // Keep the connected copy if there is one, otherwise the last
+    // copy, which carries the freshest credentials.
+    final keep = <String, VpnProfile>{};
+    for (final p in _profiles) {
+      final key = _dedupKey(p);
+      final old = keep[key];
+      if (old == null || old.id != _connectedId) keep[key] = p;
+    }
+    final before = _profiles.length;
+    _profiles.removeWhere((p) => keep[_dedupKey(p)] != p);
+    setState(() {});
+    await _save();
+    _toast('${before - _profiles.length} سرور تکراری حذف شد');
   }
 
   Future<void> _checkUpdate() async {
@@ -562,6 +605,8 @@ class _HomePageState extends State<HomePage> {
                   _importBackup();
                 case 'delete_no_ping':
                   _deleteNoPing();
+                case 'delete_duplicates':
+                  _removeDuplicates();
                 case 'update':
                   _checkUpdate();
                 case 'help':
@@ -577,6 +622,9 @@ class _HomePageState extends State<HomePage> {
               PopupMenuItem(
                   value: 'delete_no_ping',
                   child: Text('حذف پروفایل‌های بدون پینگ')),
+              PopupMenuItem(
+                  value: 'delete_duplicates',
+                  child: Text('حذف سرورهای تکراری')),
               PopupMenuItem(value: 'update', child: Text('بررسی آپدیت')),
               PopupMenuItem(value: 'help', child: Text('راهنما')),
               PopupMenuItem(value: 'about', child: Text('درباره')),
