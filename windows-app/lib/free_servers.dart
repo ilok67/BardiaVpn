@@ -264,8 +264,8 @@ class FreeServers {
           // every fetch, so including it made the same gateway look
           // new each time and duplicates piled up.
           id: _stableId('primary:$ip:$port'),
-          // Same name as Android: flag + country, no number.
-          name: '${flagFor(loc)} ${countryName(loc)}',
+          // Android name format: flag + number + country.
+          name: '${flagFor(loc)} ${result.length + 1} ${countryName(loc)}',
           type: ProfileType.ikev2,
           gateway: ip,
           port: port,
