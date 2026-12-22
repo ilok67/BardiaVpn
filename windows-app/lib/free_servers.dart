@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -368,9 +369,90 @@ class FreeServers {
 
   static Future<Uint8List> _httpBytes(String urlSpec, String method,
       List<int>? body, int connectMs, int readMs) async {
+    try {
+      return await _httpBytesOnce(urlSpec, method, body, connectMs, readMs);
+    } catch (e) {
+      // The mobilejump API host is filtered on some networks, and
+      // the filtering can be at DNS level: Windows resolves the name
+      // to a wrong address (or not at all) even while the IKEv2
+      // tunnel is up, because resolution happens outside it. Fall
+      // back to resolving over DoH (which does go through the
+      // tunnel) and connect to the real IP, keeping the hostname
+      // for TLS SNI and the Host header.
+      final uri = Uri.parse(urlSpec);
+      if (uri.host != Uri.parse(secondaryApi).host) rethrow;
+      if (e is! SocketException &&
+          e is! TimeoutException &&
+          e is! HandshakeException) {
+        rethrow;
+      }
+      final addresses = await _resolveViaDoh(uri.host);
+      Object? lastError = e;
+      for (final address in addresses.take(3)) {
+        try {
+          return await _httpBytesOnce(urlSpec, method, body, connectMs,
+              readMs,
+              connectTo: address);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw Exception('mobilejump API unreachable: $lastError');
+    }
+  }
+
+  /// Resolve [host] to A records via DNS-over-HTTPS, bypassing the
+  /// system resolver. Returns an empty list when DoH also fails.
+  static Future<List<InternetAddress>> _resolveViaDoh(String host) async {
+    const dohUrls = [
+      'https://1.1.1.1/dns-query',
+      'https://8.8.8.8/resolve',
+    ];
+    for (final doh in dohUrls) {
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(seconds: 5);
+      client.badCertificateCallback = (cert, host, port) => true;
+      try {
+        final uri = Uri.parse('$doh?name=$host&type=A');
+        final req = await client.getUrl(uri);
+        req.headers.set(HttpHeaders.acceptHeader, 'application/dns-json');
+        final resp = await req.close().timeout(const Duration(seconds: 5));
+        if (resp.statusCode != 200) continue;
+        final text = await resp.transform(utf8.decoder).join();
+        final json = jsonDecode(text) as Map<String, dynamic>;
+        final answers = json['Answer'] as List? ?? [];
+        final addresses = <InternetAddress>[];
+        for (final a in answers) {
+          if (a is Map && a['type'] == 1) {
+            final ip = InternetAddress.tryParse('${a['data']}');
+            if (ip != null) addresses.add(ip);
+          }
+        }
+        if (addresses.isNotEmpty) return addresses;
+      } catch (_) {
+        // Try the next DoH endpoint.
+      } finally {
+        client.close(force: true);
+      }
+    }
+    return [];
+  }
+
+  static Future<Uint8List> _httpBytesOnce(String urlSpec, String method,
+      List<int>? body, int connectMs, int readMs,
+      {InternetAddress? connectTo}) async {
     final client = HttpClient();
     client.connectionTimeout = Duration(milliseconds: connectMs);
     client.badCertificateCallback = (cert, host, port) => true;
+    if (connectTo != null) {
+      // Open the socket to the DoH-resolved IP; HttpClient still
+      // uses the URI hostname for TLS SNI and the Host header.
+      client.connectionFactory = (uri, proxyHost, proxyPort) {
+        final port =
+            uri.hasPort ? uri.port : (uri.scheme == 'https' ? 443 : 80);
+        return Socket.startConnect(connectTo, port);
+      };
+    }
     try {
       final uri = Uri.parse(urlSpec);
       final req = method == 'GET'
