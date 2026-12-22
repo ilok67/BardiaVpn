@@ -81,6 +81,20 @@ class Ikev2 {
         p.port != null ? '        remote_port = ${p.port}\n' : '';
     final ts = p.blockIpv6 ? '0.0.0.0/0' : '0.0.0.0/0, ::/0';
 
+    // IDi must be the username, not the LAN IP charon falls back to
+    // when no local id is configured; servers reject that outright.
+    // An empty id line is a config error, so omit both when unset.
+    final username = p.username ?? '';
+    final localBlock = StringBuffer()
+      ..writeln('        local {')
+      ..writeln('            auth = eap-mschapv2');
+    if (username.isNotEmpty) {
+      localBlock
+        ..writeln('            id = ${_escape(username)}')
+        ..writeln('            eap_id = ${_escape(username)}');
+    }
+    localBlock.writeln('        }');
+
     final conf = 'connections {\n'
         '    bardia {\n'
         '        remote_addrs = ${_escape(p.gateway ?? '')}\n'
@@ -89,10 +103,7 @@ class Ikev2 {
         '        mobike = yes\n'
         '        vips = 0.0.0.0, ::\n'
         '\n'
-        '        local {\n'
-        '            auth = eap-mschapv2\n'
-        '            eap_id = ${_escape(p.username ?? '')}\n'
-        '        }\n'
+        '${localBlock.toString()}\n'
         '\n'
         '${remoteBlock.toString()}\n'
         '        children {\n'
@@ -119,13 +130,119 @@ class Ikev2 {
   /// Polls `sc query` until the service reaches [want] (e.g. STOPPED,
   /// RUNNING). `sc stop` returns before the service has really stopped,
   /// and starting a service that is still STOP_PENDING fails.
-  static Future<bool> _waitForState(String want, {int seconds = 10}) async {
+  static Future<bool> _waitForState(String want,
+      {int seconds = 10, String service = serviceName}) async {
     for (var i = 0; i < seconds * 2; i++) {
-      final r = await _run('sc.exe', ['query', serviceName]);
+      final r = await _run('sc.exe', ['query', service]);
+      // Service does not exist; waiting will not change that.
+      if (r.exitCode != 0) return false;
       if (r.stdout.toString().contains(want)) return true;
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
     return false;
+  }
+
+  static const _windowsIke = 'IKEEXT';
+
+  /// Services that depend on IKEEXT and may have to stop with it.
+  static const _windowsIkeDependents = ['PolicyAgent'];
+
+  static bool _stoppedWindowsIke = false;
+
+  /// Marker left on disk while IKEEXT is stopped by us, listing the
+  /// dependent services that were running. The in-memory flag alone
+  /// is lost when the app is closed or crashes while connected, and
+  /// IKEEXT would stay stopped; the marker lets the next launch
+  /// restore it (see [restoreWindowsIkeIfNeeded]).
+  static File get _windowsIkeMarker =>
+      File(Cores.path('ikeext-stopped-by-bardia.txt'));
+
+  static Future<bool> _isRunning(String service) async {
+    try {
+      final q = await _run('sc.exe', ['query', service]);
+      return q.stdout.toString().contains('RUNNING');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The built-in Windows IPsec service (IKEEXT) also listens on
+  /// UDP 4500. With two sockets on the same port Windows can hand the
+  /// server's reply to IKEEXT instead of charon, so IKE_SA_INIT is
+  /// retransmitted until it gives up. Stop it while we are connected
+  /// and restore it on disconnect.
+  static Future<void> _stopWindowsIke() async {
+    try {
+      if (!await _isRunning(_windowsIke)) {
+        // Already stopped. If our marker is there, we stopped it in
+        // an earlier session; keep responsibility for restoring it.
+        if (_windowsIkeMarker.existsSync()) _stoppedWindowsIke = true;
+        return;
+      }
+      final dependents = <String>[];
+      for (final dep in _windowsIkeDependents) {
+        if (await _isRunning(dep)) dependents.add(dep);
+      }
+      await _run('sc.exe', ['stop', _windowsIke]);
+      var stopped =
+          await _waitForState('STOPPED', seconds: 5, service: _windowsIke);
+      if (!stopped) {
+        // sc stop refuses while a dependent service is running;
+        // net stop /y stops the dependents along with it.
+        await _run('net.exe', ['stop', _windowsIke, '/y']);
+        stopped =
+            await _waitForState('STOPPED', seconds: 5, service: _windowsIke);
+      }
+      if (stopped) {
+        _stoppedWindowsIke = true;
+        try {
+          await _windowsIkeMarker.writeAsString(dependents.join('\n'));
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> _restoreWindowsIke() async {
+    if (!_stoppedWindowsIke && !_windowsIkeMarker.existsSync()) return;
+    try {
+      var dependents = <String>[];
+      try {
+        dependents = (await _windowsIkeMarker.readAsString())
+            .split('\n')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+      } catch (_) {}
+      if (!await _isRunning(_windowsIke)) {
+        await _run('sc.exe', ['start', _windowsIke]);
+        if (!await _waitForState('RUNNING', service: _windowsIke)) {
+          // Keep the marker so the next launch retries the restore.
+          return;
+        }
+      }
+      for (final dep in dependents) {
+        if (!await _isRunning(dep)) {
+          await _run('sc.exe', ['start', dep]);
+        }
+      }
+      _stoppedWindowsIke = false;
+      try {
+        await _windowsIkeMarker.delete();
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  /// Called at app startup: if a previous session stopped IKEEXT and
+  /// never restored it (app closed or crashed while connected), put
+  /// things back — unless the tunnel is somehow still up.
+  static Future<void> restoreWindowsIkeIfNeeded() async {
+    try {
+      if (!_windowsIkeMarker.existsSync()) return;
+      if (await isConnected()) return;
+      await _run('sc.exe', ['stop', serviceName]);
+      await _waitForState('STOPPED', seconds: 5);
+      await _restoreWindowsIke();
+    } catch (_) {}
   }
 
   static Future<void> _ensureService() async {
@@ -147,6 +264,7 @@ class Ikev2 {
       }
     }
     await _ensureFirewallRule();
+    await _stopWindowsIke();
 
     // Restart so the daemon re-reads strongswan.conf and swanctl.conf;
     // a service left running from an older build keeps the old config.
@@ -184,20 +302,27 @@ class Ikev2 {
   }
 
   static Future<void> connect(VpnProfile p) async {
-    await Cores.ensureExtracted();
-    await _writeConfig(p);
-    await _ensureService();
-    var r = await _swanctlRetry(['--load-creds', '--noprompt']);
-    if (r.exitCode != 0) {
-      throw Exception('load-creds: ${r.stdout} ${r.stderr}');
-    }
-    r = await _swanctlRetry(['--load-conns']);
-    if (r.exitCode != 0) {
-      throw Exception('load-conns: ${r.stdout} ${r.stderr}');
-    }
-    r = await _swanctlRetry(['--initiate', '--child', 'net']);
-    if (r.exitCode != 0) {
-      throw Exception('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}');
+    try {
+      await Cores.ensureExtracted();
+      await _writeConfig(p);
+      await _ensureService();
+      var r = await _swanctlRetry(['--load-creds', '--noprompt']);
+      if (r.exitCode != 0) {
+        throw Exception('load-creds: ${r.stdout} ${r.stderr}');
+      }
+      r = await _swanctlRetry(['--load-conns']);
+      if (r.exitCode != 0) {
+        throw Exception('load-conns: ${r.stdout} ${r.stderr}');
+      }
+      r = await _swanctlRetry(['--initiate', '--child', 'net']);
+      if (r.exitCode != 0) {
+        throw Exception('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}');
+      }
+    } catch (_) {
+      // A failed connect must not leave charon running or IKEEXT
+      // stopped behind it.
+      await disconnect();
+      rethrow;
     }
   }
 
@@ -210,6 +335,7 @@ class Ikev2 {
       // So an immediate reconnect does not race a STOP_PENDING service.
       await _waitForState('STOPPED', seconds: 5);
     } catch (_) {}
+    await _restoreWindowsIke();
   }
 
   static Future<bool> isConnected() async {

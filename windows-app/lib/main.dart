@@ -117,6 +117,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     V2Ray.resetLeftoverProxy();
+    Ikev2.restoreWindowsIkeIfNeeded();
     ProfileStore.load().then((list) {
       if (mounted) setState(() => _profiles = list);
     });
