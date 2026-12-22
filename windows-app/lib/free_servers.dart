@@ -80,12 +80,6 @@ class FreeServers {
     ['OnePlus', 'CPH2449', 'TP1A.220905.001'],
   ];
 
-  // Same options, order, labels and codes as Android
-  // (vpn_location_names / vpn_location_codes in arrays.xml). The
-  // codes must stay lowercase exactly as Android sends them:
-  // uppercase codes are not recognized by the API, which then
-  // returns the same servers whatever country is picked. The
-  // v2ray entry is extra because Windows has no separate tab.
   static const locationOptions = <({String code, String label})>[
     (code: 'nl', label: '🇳🇱 Netherlands'),
     (code: 'de', label: '🇩🇪 Germany'),
@@ -101,7 +95,7 @@ class FreeServers {
     (code: 'it', label: '🇮🇹 Italy'),
     (code: 'cz', label: '🇨🇿 Czech Republic'),
     (code: 'special', label: 'ikev2-auto(filtred)'),
-    (code: 'v2ray', label: 'V2Ray (mobilejump)'),
+    (code: 'v2ray', label: 'V2Ray (filtred)'),
   ];
 
   static final familyMap = <String, String>{
@@ -254,17 +248,12 @@ class FreeServers {
         final ip = '${g['ip'] ?? ''}';
         final port = int.tryParse('${g['port']}') ?? 0;
         if (ip.isEmpty || port <= 0) continue;
-        // gateways and relayGateways can list the same server.
         if (!seen.add('$ip:$port')) continue;
         var loc = '${g['location'] ?? ''}';
         if (loc.isEmpty || loc.toLowerCase() == 'auto') loc = location;
         final cert = _cleanCert('${g['cert'] ?? ''}');
         result.add(VpnProfile(
-          // No username in the id: a fresh account is registered on
-          // every fetch, so including it made the same gateway look
-          // new each time and duplicates piled up.
           id: _stableId('primary:$ip:$port'),
-          // Android name format: flag + number + country.
           name: '${flagFor(loc)} ${result.length + 1} ${countryName(loc)}',
           type: ProfileType.ikev2,
           gateway: ip,
@@ -393,13 +382,6 @@ class FreeServers {
     try {
       return await _httpBytesOnce(urlSpec, method, body, connectMs, readMs);
     } catch (e) {
-      // The mobilejump API host is filtered on some networks, and
-      // the filtering can be at DNS level: Windows resolves the name
-      // to a wrong address (or not at all) even while the IKEv2
-      // tunnel is up, because resolution happens outside it. Fall
-      // back to resolving over DoH (which does go through the
-      // tunnel) and connect to the real IP, keeping the hostname
-      // for TLS SNI and the Host header.
       final uri = Uri.parse(urlSpec);
       if (uri.host != Uri.parse(secondaryApi).host) rethrow;
       if (e is! SocketException &&
@@ -422,8 +404,6 @@ class FreeServers {
     }
   }
 
-  /// Resolve [host] to A records via DNS-over-HTTPS, bypassing the
-  /// system resolver. Returns an empty list when DoH also fails.
   static Future<List<InternetAddress>> _resolveViaDoh(String host) async {
     const dohUrls = [
       'https://1.1.1.1/dns-query',
@@ -451,7 +431,6 @@ class FreeServers {
         }
         if (addresses.isNotEmpty) return addresses;
       } catch (_) {
-        // Try the next DoH endpoint.
       } finally {
         client.close(force: true);
       }
@@ -466,8 +445,6 @@ class FreeServers {
     client.connectionTimeout = Duration(milliseconds: connectMs);
     client.badCertificateCallback = (cert, host, port) => true;
     if (connectTo != null) {
-      // Open the socket to the DoH-resolved IP; HttpClient still
-      // uses the URI hostname for TLS SNI and the Host header.
       client.connectionFactory = (uri, proxyHost, proxyPort) {
         final port =
             uri.hasPort ? uri.port : (uri.scheme == 'https' ? 443 : 80);
