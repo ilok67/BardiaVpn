@@ -222,38 +222,18 @@ class _HomePageState extends State<HomePage> {
     setState(() => _fetching = true);
     try {
       final fetched = await FreeServers.fetch(location);
-      final existing = <String, VpnProfile>{};
-      for (final p in _profiles) {
-        existing.putIfAbsent(_dedupKey(p), () => p);
-      }
+      // Like Android: check the current list first and do not add
+      // a server that is already there.
+      final known = _profiles.map(_dedupKey).toSet();
       var added = 0;
-      var updated = 0;
       for (final profile in fetched) {
-        final old = existing[_dedupKey(profile)];
-        if (old != null) {
-          // Same server already in the list: refresh its credentials
-          // instead of adding a duplicate. A fresh account is
-          // registered on every fetch, so the old ones may expire.
-          if (old.id != _connectedId) {
-            old.name = profile.name;
-            old.username = profile.username;
-            old.password = profile.password;
-            old.certBase64 = profile.certBase64;
-            old.remoteId = profile.remoteId;
-            old.blockIpv6 = profile.blockIpv6;
-            updated++;
-          }
-          continue;
-        }
-        existing[_dedupKey(profile)] = profile;
+        if (!known.add(_dedupKey(profile))) continue;
         _profiles.add(profile);
         added++;
       }
       setState(() {});
       await _save();
-      _toast(updated > 0
-          ? '$added سرور اضافه شد، $updated سرور تکراری به‌روز شد'
-          : '$added سرور اضافه شد');
+      _toast('$added سرور اضافه شد');
     } catch (e) {
       _toast('گرفتن سرور ناموفق بود: $e');
     } finally {

@@ -80,18 +80,27 @@ class FreeServers {
     ['OnePlus', 'CPH2449', 'TP1A.220905.001'],
   ];
 
+  // Same options, order, labels and codes as Android
+  // (vpn_location_names / vpn_location_codes in arrays.xml). The
+  // codes must stay lowercase exactly as Android sends them:
+  // uppercase codes are not recognized by the API, which then
+  // returns the same servers whatever country is picked. The
+  // v2ray entry is extra because Windows has no separate tab.
   static const locationOptions = <({String code, String label})>[
-    (code: 'BG', label: 'Bulgaria'),
-    (code: 'DE', label: 'Germany'),
-    (code: 'NL', label: 'Netherlands'),
-    (code: 'US', label: 'United States'),
-    (code: 'GB', label: 'United Kingdom'),
-    (code: 'FR', label: 'France'),
-    (code: 'TR', label: 'Turkey'),
-    (code: 'SG', label: 'Singapore'),
-    (code: 'JP', label: 'Japan'),
-    (code: 'CA', label: 'Canada'),
-    (code: 'special', label: 'Special (mobilejump IKEv2)'),
+    (code: 'nl', label: '🇳🇱 Netherlands'),
+    (code: 'de', label: '🇩🇪 Germany'),
+    (code: 'fr', label: '🇫🇷 France'),
+    (code: 'uk', label: '🇬🇧 United Kingdom'),
+    (code: 'us', label: '🇺🇸 United States'),
+    (code: 'ca', label: '🇨🇦 Canada'),
+    (code: 'pl', label: '🇵🇱 Poland'),
+    (code: 'sgp', label: '🇸🇬 Singapore'),
+    (code: 'jp', label: '🇯🇵 Japan'),
+    (code: 'in', label: '🇮🇳 India'),
+    (code: 'es', label: '🇪🇸 Spain'),
+    (code: 'it', label: '🇮🇹 Italy'),
+    (code: 'cz', label: '🇨🇿 Czech Republic'),
+    (code: 'special', label: 'ikev2-auto(filtred)'),
     (code: 'v2ray', label: 'V2Ray (mobilejump)'),
   ];
 
@@ -147,6 +156,11 @@ class FreeServers {
       'SG': 'Singapore',
       'JP': 'Japan',
       'CA': 'Canada',
+      'PL': 'Poland',
+      'IN': 'India',
+      'ES': 'Spain',
+      'IT': 'Italy',
+      'CZ': 'Czech Republic',
       'IR': 'Iran',
       'RU': 'Russia',
     };
@@ -168,7 +182,7 @@ class FreeServers {
   }
 
   static Future<List<VpnProfile>> fetch(String location) async {
-    final loc = location.trim().isEmpty ? 'BG' : location.trim();
+    final loc = location.trim().isEmpty ? 'nl' : location.trim();
     if (loc == 'v2ray') return _fetchV2Ray();
     if (loc == 'special') return _fetchSecondaryIkev2();
     return _fetchPrimary(loc);
@@ -250,7 +264,8 @@ class FreeServers {
           // every fetch, so including it made the same gateway look
           // new each time and duplicates piled up.
           id: _stableId('primary:$ip:$port'),
-          name: '${flagFor(loc)} ${countryName(loc)} ${result.length + 1}',
+          // Same name as Android: flag + country, no number.
+          name: '${flagFor(loc)} ${countryName(loc)}',
           type: ProfileType.ikev2,
           gateway: ip,
           port: port,
