@@ -137,6 +137,8 @@ jobs:
           Copy-Item -Recurse $env:RUNNER_TEMP\runnergen\windows windows-app\windows
           Copy-Item $env:RUNNER_TEMP\runnergen\analysis_options.yaml windows-app\ -ErrorAction SilentlyContinue
           (Get-Content windows-app\windows\runner\main.cpp) -replace 'Size size\(1280, 720\)', 'Size size(520, 760)' | Set-Content windows-app\windows\runner\main.cpp
+          python -m pip install --quiet pillow
+          python -c "from PIL import Image; im=Image.open('app/src/main/res/mipmap-xxxhdpi-v26/ic_launcher.png').convert('RGBA'); im.save('windows-app/windows/runner/resources/app_icon.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(192,192)])"
 
       - name: Build Flutter Windows release
         shell: pwsh
