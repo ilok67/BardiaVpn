@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show AppExitResponse;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:tray_manager/tray_manager.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_icon.dart';
 import 'backup.dart';
 import 'cores.dart';
 import 'free_servers.dart';
@@ -112,7 +114,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with WindowListener, TrayListener {
   List<VpnProfile> _profiles = [];
   final Map<String, int?> _pings = {};
   String? _connectedId;
@@ -120,7 +123,6 @@ class _HomePageState extends State<HomePage> {
   String? _busyId;
   bool _busyDisconnect = false;
   int _tab = 0; // 0 = IKEv2, 1 = sing-box, like the Android tabs
-  AppLifecycleListener? _lifecycle;
   bool _pinging = false;
   bool _fetching = false;
 
@@ -129,19 +131,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     V2Ray.resetLeftoverProxy();
     Ikev2.restoreWindowsIkeIfNeeded();
-    _lifecycle = AppLifecycleListener(
-      onExitRequested: () async {
-        if (_connectedId != null) {
-          try {
-            await Ikev2.disconnect();
-          } catch (_) {}
-          try {
-            await V2Ray.disconnect();
-          } catch (_) {}
-        }
-        return AppExitResponse.exit;
-      },
-    );
+    _initTray();
     _loadSettings();
     ProfileStore.load().then((list) {
       if (!mounted) return;
@@ -217,6 +207,7 @@ class _HomePageState extends State<HomePage> {
       }
     });
     _saveSettings();
+    _updateTray();
   }
 
   /// Share like Android: IKEv2 profiles go out as a .bvp file in the
@@ -769,6 +760,7 @@ class _HomePageState extends State<HomePage> {
       _toast('$e');
     } finally {
       if (mounted) setState(() => _busyId = null);
+      _updateTray();
     }
   }
 
@@ -796,6 +788,83 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+
+  // System tray, like the Android quick-settings tile: closing the
+  // window hides it to the tray and the tunnel stays up; the tray
+  // menu shows the window, connects/disconnects and exits for real.
+  Future<void> _initTray() async {
+    try {
+      await windowManager.ensureInitialized();
+      await windowManager.setPreventClose(true);
+      windowManager.addListener(this);
+      final iconFile = File(Cores.path('app_icon.ico'));
+      await iconFile.writeAsBytes(base64Decode(appIconIcoBase64));
+      await trayManager.setIcon(iconFile.path);
+      trayManager.addListener(this);
+      await _updateTray();
+    } catch (_) {}
+  }
+
+  Future<void> _updateTray() async {
+    try {
+      final connected = _connected;
+      await trayManager.setToolTip(connected != null
+          ? 'بردیا وی‌پی‌ان — متصل: ${connected.name}'
+          : 'بردیا وی‌پی‌ان — وی‌پی‌ان فعال نیست');
+      await trayManager.setContextMenu(Menu(items: [
+        MenuItem(key: 'show', label: 'نمایش برنامه'),
+        MenuItem(
+          key: 'toggle',
+          label: connected != null
+              ? 'قطع اتصال'
+              : (_selected != null
+                  ? 'اتصال: ${_selected!.name}'
+                  : 'اتصال'),
+          disabled: connected == null && _selected == null,
+        ),
+        MenuItem.separator(),
+        MenuItem(key: 'exit', label: 'خروج'),
+      ]));
+    } catch (_) {}
+  }
+
+  @override
+  void onWindowClose() {
+    windowManager.hide();
+  }
+
+  @override
+  void onTrayIconMouseDown() {
+    windowManager.show();
+    windowManager.focus();
+  }
+
+  @override
+  void onTrayIconRightMouseDown() {
+    trayManager.popUpContextMenu();
+  }
+
+  @override
+  void onTrayMenuItemClick(MenuItem menuItem) async {
+    switch (menuItem.key) {
+      case 'show':
+        await windowManager.show();
+        await windowManager.focus();
+      case 'toggle':
+        final target = _connected ?? _selected;
+        if (target != null) await _toggle(target);
+      case 'exit':
+        try {
+          await Ikev2.disconnect();
+        } catch (_) {}
+        try {
+          await V2Ray.disconnect();
+        } catch (_) {}
+        await trayManager.destroy();
+        await windowManager.destroy();
+        exit(0);
+    }
   }
 
   // Same menu panel as Android MenuPanel: card under the top bar with
@@ -840,12 +909,15 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(10, 10, 10, 12),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
                         child: Row(
                           children: [
-                            Icon(Icons.shield,
-                                size: 40, color: Color(0xFF4ADE80)),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.memory(base64Decode(appIconPngBase64),
+                                  width: 40, height: 40),
+                            ),
                             SizedBox(width: 12),
                             Text(
                               'بردیا وی‌پی‌ان',
@@ -1193,7 +1265,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
-    _lifecycle?.dispose();
+    windowManager.removeListener(this);
+    trayManager.removeListener(this);
     super.dispose();
   }
 
@@ -1207,9 +1280,9 @@ class _HomePageState extends State<HomePage> {
           tooltip: 'منو',
           onPressed: _showMenuPanel,
         ),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.shield, size: 32, color: Color(0xFF4ADE80)),
+            ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(base64Decode(appIconPngBase64), width: 32, height: 32)),
           ],
         ),
         actions: [
@@ -1443,8 +1516,10 @@ class _AboutPage extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.shield,
-                      size: 64, color: Color(0xFF04210F)),
+                  child: ClipOval(
+                    child: Image.memory(base64Decode(appIconPngBase64),
+                        width: 104, height: 104, fit: BoxFit.cover),
+                  ),
                 ),
                 const SizedBox(height: 14),
                 const Text(
@@ -1775,9 +1850,9 @@ class _HelpPageState extends State<_HelpPage> {
               ),
               borderRadius: BorderRadius.circular(26),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.shield, size: 64, color: Color(0xFF04210F)),
+                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(base64Decode(appIconPngBase64), width: 64, height: 64)),
                 SizedBox(width: 16),
                 Expanded(
                   child: Column(
