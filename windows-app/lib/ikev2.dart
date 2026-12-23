@@ -66,14 +66,12 @@ class Ikev2 {
       }
     }
 
-    final remoteId = (p.remoteId != null && p.remoteId!.isNotEmpty)
-        ? p.remoteId!
-        : '%any';
-
     final remoteBlock = StringBuffer()
       ..writeln('        remote {')
-      ..writeln('            auth = pubkey')
-      ..writeln('            id = "${_escape(remoteId)}"');
+      ..writeln('            auth = pubkey');
+    if (p.remoteId != null && p.remoteId!.isNotEmpty) {
+      remoteBlock.writeln('            id = "${_escape(p.remoteId!)}"');
+    }
     if (hasCert) {
       remoteBlock.writeln('            cacerts = ca.pem');
     }
