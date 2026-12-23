@@ -128,7 +128,7 @@ class V2Ray {
           var userInfo = Uri.decodeComponent(rest.substring(0, at));
           if (!userInfo.contains(':')) {
             userInfo =
-                utf8.decode(base64Decode(base64.normalize(userInfo)));
+                utf8.decode(base64Decode(base64.normalize(userInfo.replaceAll('-', '+').replaceAll('_', '/'))));
           }
           final colon = userInfo.indexOf(':');
           method = userInfo.substring(0, colon);

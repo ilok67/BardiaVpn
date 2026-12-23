@@ -19,7 +19,7 @@ class ProfilePing {
       if (link.startsWith('ss://')) {
         var rest = link.substring(5).split('#').first.split('?').first;
         if (!rest.contains('@')) {
-          rest = utf8.decode(base64Decode(base64.normalize(rest)));
+          rest = utf8.decode(base64Decode(base64.normalize(rest.replaceAll('-', '+').replaceAll('_', '/'))));
         }
         final hp = rest.substring(rest.lastIndexOf('@') + 1);
         final colon = hp.lastIndexOf(':');

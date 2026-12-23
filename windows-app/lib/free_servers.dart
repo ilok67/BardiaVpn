@@ -120,7 +120,7 @@ class FreeServers {
   }
 
   static String _pick(List<String> values) =>
-      values[Random().nextInt(values.length)];
+      values[Random.secure().nextInt(values.length)];
 
   static String normalizeCountry(String? code) {
     final c = (code ?? '').trim().toUpperCase();
@@ -187,7 +187,7 @@ class FreeServers {
     final rawUsername = 'suvpn_${md5Hex(deviceId)}';
     final sign =
         md5Hex(appSignatureSha256.replaceAll(':', '').toLowerCase());
-    final device = devices[Random().nextInt(devices.length)];
+    final device = devices[Random.secure().nextInt(devices.length)];
 
     final registration = await _apiRequest('/api/register.json', {
       'username': rawUsername,
@@ -501,7 +501,10 @@ class FreeServers {
           break;
         }
       }
-      if (valid) len -= pad;
+      if (!valid) throw Exception('bad padding in server list');
+      len -= pad;
+    } else {
+      throw Exception('bad padding in server list');
     }
 
     final inflated = zlib.decode(out.sublist(0, len));
@@ -601,7 +604,7 @@ class V2RaySecondaryBuilder {
       if (family == 'ss') {
         final pass = tpl.ssPassword(id);
         if (pass.isEmpty) continue;
-        final ui = base64Url
+        final ui = base64
             .encode(utf8.encode('${tpl.ssMethod(id)}:$pass'))
             .replaceAll('=', '');
         out.add('ss://$ui@$h:$port#${Uri.encodeComponent(remark)}');
@@ -618,8 +621,8 @@ class V2RaySecondaryBuilder {
           'scy': tpl.security(id),
           'net': tpl.network(id),
           'type': 'none',
-          'host': '',
-          'path': '',
+          'host': tpl.host(id),
+          'path': tpl.path(id),
           'tls': tpl.tls(id),
           'sni': tpl.sni(id),
           'alpn': '',
@@ -638,6 +641,8 @@ class _Templates {
   final networks = <String, String>{};
   final tlsMap = <String, String>{};
   final snis = <String, String>{};
+  final hosts = <String, String>{};
+  final paths = <String, String>{};
 
   static _Templates extract(Map<String, dynamic> data) {
     final t = _Templates();
@@ -687,6 +692,25 @@ class _Templates {
             final tlsSet = stream['tlsSettings'];
             t.snis[key] =
                 tlsSet is Map ? '${tlsSet['serverName'] ?? ''}' : '';
+            final ws = stream['wsSettings'];
+            if (ws is Map) {
+              t.paths[key] = '${ws['path'] ?? ''}';
+              final headers = ws['headers'];
+              if (headers is Map) {
+                t.hosts[key] =
+                    '${headers['Host'] ?? headers['host'] ?? ''}';
+              }
+            }
+            final grpc = stream['grpcSettings'];
+            if (grpc is Map) {
+              // vmess links carry the gRPC service name in path.
+              t.paths[key] = '${grpc['serviceName'] ?? ''}';
+            }
+            final httpUp = stream['httpupgradeSettings'];
+            if (httpUp is Map) {
+              t.paths[key] = '${httpUp['path'] ?? ''}';
+              t.hosts[key] = '${httpUp['host'] ?? ''}';
+            }
           }
         }
       }
@@ -714,4 +738,6 @@ class _Templates {
   String tls(String id) =>
       tlsMap[id] ?? (_first(tlsMap).isEmpty ? 'tls' : _first(tlsMap));
   String sni(String id) => snis[id] ?? _first(snis);
+  String host(String id) => hosts[id] ?? _first(hosts);
+  String path(String id) => paths[id] ?? _first(paths);
 }
