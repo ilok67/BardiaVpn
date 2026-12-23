@@ -134,7 +134,7 @@ class VpnProfile {
 
   String get subtitle => type == ProfileType.ikev2
       ? 'IKEv2  ${gateway ?? ''}${port != null ? ':$port' : ''}'
-      : 'V2Ray  ${(link ?? '').split(':
+      : 'V2Ray  ${(link ?? '').split('://').first}';
 }
 
 class ProfileStore {
