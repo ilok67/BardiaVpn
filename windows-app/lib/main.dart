@@ -29,6 +29,27 @@ Future<bool> _isAdmin() async {
 
 RandomAccessFile? _instanceLock;
 
+void _cleanWarpCache() {
+  try {
+    final local = Platform.environment['LOCALAPPDATA'];
+    if (local == null) return;
+    final packages = Directory('$local\\warp\\packages');
+    if (!packages.existsSync()) return;
+    final own = File(Platform.resolvedExecutable).parent.path.toLowerCase();
+    for (final e in packages.listSync()) {
+      if (e is Directory &&
+          e.path.toLowerCase() != own &&
+          e.uri.pathSegments.where((x) => x.isNotEmpty).last
+              .toLowerCase()
+              .startsWith('bardia')) {
+        try {
+          e.deleteSync(recursive: true);
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows && !await _isAdmin()) {
@@ -62,6 +83,7 @@ Future<void> main() async {
   } catch (_) {
     exit(0);
   }
+  _cleanWarpCache();
   runApp(const BardiaApp());
 }
 
@@ -1720,14 +1742,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                               ? '$ping ms'
                               : tr('بدون پاسخ', 'No reply'))
                         : '—',
-                    style: TextStyle(
-                      color: !_pings.containsKey(p.id)
-                          ? const Color(0x99FFFFFF)
-                          : ping != null
-                              ? const Color(0xFF4ADE80)
-                              : const Color(0xFFEF4444),
-                      fontSize: 13,
-                    ),
+                    style: const TextStyle(color: _muted, fontSize: 13),
                   ),
                 ],
               ),
