@@ -8,7 +8,6 @@ import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'app_icon.dart';
 import 'backup.dart';
 import 'cores.dart';
 import 'free_servers.dart';
@@ -24,7 +23,6 @@ final appLang = ValueNotifier<String>('fa');
 
 String tr(String fa, String en) => appLang.value == 'en' ? en : fa;
 
-final appIconPngBytes = base64Decode(appIconPngBase64);
 
 Future<bool> _isAdmin() async {
   try {
@@ -890,7 +888,8 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         Cores.dir.createSync(recursive: true);
       }
       final iconFile = File(Cores.path('app_icon.ico'));
-      await iconFile.writeAsBytes(base64Decode(appIconIcoBase64));
+      final iconData = await rootBundle.load('assets/app_icon.ico');
+      await iconFile.writeAsBytes(iconData.buffer.asUint8List());
       await trayManager.setIcon(iconFile.path);
       trayManager.addListener(this);
       await _updateTray();
@@ -1159,8 +1158,8 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
-                                child: Image.memory(
-                                  appIconPngBytes,
+                                child: Image.asset(
+                                  'assets/icon.png',
                                   width: 40,
                                   height: 40,
                                 ),
@@ -1620,7 +1619,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.memory(appIconPngBytes, width: 32, height: 32),
+              child: Image.asset('assets/icon.png', width: 32, height: 32),
             ),
           ],
         ),
@@ -1884,8 +1883,8 @@ class _AboutPage extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   child: ClipOval(
-                    child: Image.memory(
-                      appIconPngBytes,
+                    child: Image.asset(
+                      'assets/icon.png',
                       width: 104,
                       height: 104,
                       fit: BoxFit.cover,
@@ -2362,7 +2361,7 @@ class _HelpPageState extends State<_HelpPage> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.memory(appIconPngBytes, width: 64, height: 64),
+                  child: Image.asset('assets/icon.png', width: 64, height: 64),
                 ),
                 SizedBox(width: 16),
                 Expanded(

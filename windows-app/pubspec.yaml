@@ -24,3 +24,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/cores/
+    - assets/icon.png
+    - assets/app_icon.ico
