@@ -1720,7 +1720,14 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                               ? '$ping ms'
                               : tr('بدون پاسخ', 'No reply'))
                         : '—',
-                    style: const TextStyle(color: _muted, fontSize: 13),
+                    style: TextStyle(
+                      color: !_pings.containsKey(p.id)
+                          ? const Color(0x99FFFFFF)
+                          : ping != null
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFFEF4444),
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
