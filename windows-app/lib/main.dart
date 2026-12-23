@@ -751,66 +751,23 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _showAbout() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('درباره'),
-        content: const Text(
-          'Bardia VPN (Narouie)\n'
-          'نسخه‌ی $appVersion\n\n'
-          'کلاینت آزاد و متن‌باز VPN با IKEv2 و V2Ray.\n'
-          'استفاده با مسئولیت خودتان است.',
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: _AboutPage(openUrl: _openUrl),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => _openUrl('https://t.me/falconer1367'),
-            child: const Text('تلگرام'),
-          ),
-          TextButton(
-            onPressed: () =>
-                _openUrl('https://github.com/ilok67/BardiaVpn'),
-            child: const Text('گیت‌هاب'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('بستن'),
-          ),
-        ],
       ),
     );
   }
 
   void _showHelp() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('راهنما'),
-        content: const SingleChildScrollView(
-          child: Text(
-            'گرفتن سرور: لوکیشن را انتخاب کنید تا سرورهای IKEv2 آن کشور '
-            'گرفته شوند؛ گزینه‌ی V2Ray سرورهای vmess و ss می‌آورد.\n\n'
-            'لینک V2Ray: لینک vmess یا vless یا trojan یا ss خودتان را '
-            'اضافه کنید.\n\n'
-            'فایل پروفایل: فایل .bvp یا .sswan را انتخاب کنید.\n\n'
-            'سوییچ TUN فقط برای V2Ray است؛ IKEv2 همیشه همه‌ی ترافیک '
-            'سیستم را از تونل رد می‌کند. در V2Ray وقتی TUN روشن است '
-            'همه‌ی ترافیک سیستم از VPN رد '
-            'می‌شود؛ وقتی خاموش است پروکسی سیستمی روی 127.0.0.1:2080 '
-            'تنظیم می‌شود (SOCKS5 و HTTP روی همین پورت). برنامه‌هایی '
-            'که پروکسی سیستمی را نمی‌خوانند را دستی روی همین آدرس و '
-            'پورت بگذارید.\n\n'
-            'روی پروفایل بزنید تا وصل یا قطع شود؛ دکمه‌ی اتصال بالای صفحه ''هم پروفایل انتخاب‌شده را وصل و قطع می‌کند. آیکن اشتراک‌گذاری ''پروفایل IKEv2 را به صورت فایل .bvp ذخیره و لینک V2Ray را ''کپی می‌کند. دکمه‌ی سرعت بالای صفحه پینگ پروفایل‌های تب ''فعلی را می‌گیرد. '
-            'از منوی سه‌نقطه می‌توانید سابسکریپشن اضافه کنید، بک‌آپ '
-            'بگیرید یا برگردانید و آپدیت را بررسی کنید.\n\n'
-            'برنامه برای اتصال به دسترسی ادمین نیاز دارد.',
-          ),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Directionality(
+          textDirection: TextDirection.rtl,
+          child: _HelpPage(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('بستن'),
-          ),
-        ],
       ),
     );
   }
@@ -1211,6 +1168,537 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+// About and Help pages, styled like the Android AboutActivity and
+// HelpActivity: gradient hero, rounded cards, colored icon circles.
+Widget _iconCircle(IconData icon, Color accent, {double size = 40}) {
+  return Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: accent.withValues(alpha: 0.15),
+      shape: BoxShape.circle,
+    ),
+    child: Icon(icon, color: accent, size: size / 2 + 2),
+  );
+}
+
+Widget _styledCard({required Widget child}) {
+  return Container(
+    decoration: BoxDecoration(
+      color: const Color(0xFF1E293B),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFF334155)),
+    ),
+    child: child,
+  );
+}
+
+Widget _sectionTitle(IconData icon, Color accent, String title) {
+  return Padding(
+    padding: const EdgeInsets.all(14),
+    child: Row(
+      children: [
+        _iconCircle(icon, accent),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFFF1F5F9),
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AboutPage extends StatelessWidget {
+  final void Function(String url) openUrl;
+  const _AboutPage({required this.openUrl});
+
+  Widget _chip(String text, {bool filled = false}) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: filled
+            ? const Color(0xFF0F3D2A)
+            : Colors.white.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: filled ? const Color(0xFFF0FDF4) : const Color(0xFF04210F),
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow(IconData icon, Color accent, String title, String sub) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      child: Row(
+        children: [
+          _iconCircle(icon, accent, size: 36),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        color: Color(0xFFF1F5F9), fontSize: 15)),
+                Text(sub,
+                    style: const TextStyle(
+                        color: Color(0xFF94A3B8), fontSize: 12.5)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _linkRow(
+      IconData icon, Color accent, String title, String sub, String url) {
+    return InkWell(
+      onTap: () => openUrl(url),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            _iconCircle(icon, accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          color: Color(0xFFF1F5F9), fontSize: 15)),
+                  Text(sub,
+                      style: const TextStyle(
+                          color: Color(0xFF94A3B8), fontSize: 12.5)),
+                ],
+              ),
+            ),
+            const Icon(Icons.open_in_new,
+                color: Color(0xFF94A3B8), size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      appBar: AppBar(title: const Text('درباره')),
+      body: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF4ADE80), Color(0xFF38BDF8)],
+              ),
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  width: 104,
+                  height: 104,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.shield,
+                      size: 64, color: Color(0xFF04210F)),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'بردیا وی‌پی‌ان',
+                  style: TextStyle(
+                    color: Color(0xFF04210F),
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'یک کلاینت وی‌پی‌ان رایگان و متن‌باز',
+                  style: TextStyle(color: Color(0xFF0B3B2A), fontSize: 14),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _chip('نسخه‌ی $appVersion', filled: true),
+                    _chip('IKEv2'),
+                    _chip('sing-box'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _styledCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionTitle(
+                    Icons.info_outline, const Color(0xFF38BDF8), 'درباره‌ی برنامه'),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Text(
+                    'بردیا وی‌پی‌ان دو پروتکل IKEv2 و sing-box را در یک '
+                    'برنامه‌ی ساده کنار هم می‌گذارد تا وقتی یکی مسدود شد، '
+                    'به پروتکل دیگری بروید.',
+                    style: TextStyle(
+                        color: Color(0xFFCBD5E1), fontSize: 14.5, height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _styledCard(
+            child: Column(
+              children: [
+                _sectionTitle(Icons.shield_outlined,
+                    const Color(0xFFA78BFA), 'ساخته‌شده با'),
+                _infoRow(Icons.shield_outlined, const Color(0xFF4ADE80),
+                    'IKEv2', 'موتور وی‌پی‌ان IKEv2'),
+                _infoRow(Icons.bolt, const Color(0xFFFACC15), 'sing-box',
+                    'پلتفرم پروکسی همه‌کاره برای VLESS، VMess، Trojan و بیشتر'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _styledCard(
+            child: Column(
+              children: [
+                _sectionTitle(Icons.open_in_new, const Color(0xFFF472B6),
+                    'ارتباط و سورس'),
+                _linkRow(Icons.send, const Color(0xFF38BDF8), 'تلگرام',
+                    'ارتباط با سازنده', 'https://t.me/falconer1367'),
+                _linkRow(Icons.code, const Color(0xFFA78BFA), 'گیت‌هاب',
+                    'سورس و نسخه‌های جدید',
+                    'https://github.com/ilok67/BardiaVpn'),
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2A2110),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFF5C4A1A)),
+            ),
+            child: Row(
+              children: [
+                _iconCircle(Icons.info_outline, const Color(0xFFFBBF24)),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'استفاده با مسئولیت خودتان',
+                        style: TextStyle(
+                          color: Color(0xFFFDE68A),
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'این نرم‌افزار رایگان به همین شکل و بدون هیچ '
+                        'ضمانتی ارائه می‌شود.',
+                        style:
+                            TextStyle(color: Color(0xFFE7D8A8), fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(0, 20, 0, 8),
+            child: Text(
+              'متن‌باز · GNU GPL',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HelpPage extends StatefulWidget {
+  const _HelpPage();
+
+  @override
+  State<_HelpPage> createState() => _HelpPageState();
+}
+
+class _HelpPageState extends State<_HelpPage> {
+  final Set<int> _open = {0};
+
+  static const _sections = <(IconData, Color, String, List<String>)>[
+    (
+      Icons.bolt,
+      Color(0xFF4ADE80),
+      'شروع سریع',
+      [
+        'تب دلخواه را باز کنید: IKEv2 یا sing-box.',
+        'با «گرفتن سرور» سرور بگیرید یا لینک و فایل پروفایل خودتان را اضافه کنید.',
+        'روی پروفایل بزنید تا وصل یا قطع شود؛ دکمه‌ی اتصال بالای صفحه هم پروفایل انتخاب‌شده را وصل و قطع می‌کند.',
+        'وضعیت اتصال و نام پروفایل بالای صفحه نشان داده می‌شود.',
+      ],
+    ),
+    (
+      Icons.shield_outlined,
+      Color(0xFF38BDF8),
+      'دو پروتکل برنامه',
+      [
+        'IKEv2: وی‌پی‌ان کلاسیک، سریع و پایدار که همه‌ی ترافیک سیستم را از تونل رد می‌کند.',
+        'sing-box: موتور انعطاف‌پذیری که لینک‌هایی مثل VLESS، VMess، Trojan و Shadowsocks را پشتیبانی می‌کند. برای شبکه‌های فیلترشده انتخاب خوبی است.',
+      ],
+    ),
+    (
+      Icons.cloud_download_outlined,
+      Color(0xFFA78BFA),
+      'گرفتن سرور',
+      [
+        'کشور را انتخاب کنید تا سرورهای IKEv2 آن کشور گرفته شوند؛ سروری که از قبل در لیست هست دوباره اضافه نمی‌شود.',
+        'گزینه‌ی V2Ray سرورهای vmess و ss می‌آورد. اگر API آن فیلتر است، اول با IKEv2 وصل شوید و بعد سرور V2Ray بگیرید.',
+        'از منو می‌توانید سابسکریپشن اضافه کنید یا پروفایل دستی IKEv2 بسازید.',
+      ],
+    ),
+    (
+      Icons.speed,
+      Color(0xFFFB923C),
+      'پینگ و پاک‌سازی',
+      [
+        'دکمه‌ی پینگ بالای صفحه همه‌ی سرورهای تب فعلی را می‌سنجد.',
+        'قبل از پینگ اتصال را قطع کنید، وگرنه نتیجه دقیق نیست.',
+        'منو، حذف سرورهای بدون پینگ، سرورهایی را که جواب نداده‌اند پاک می‌کند. اول باید پینگ بزنید.',
+        'حذف سرورهای تکراری نسخه‌های اضافی یک سرور را پاک می‌کند.',
+      ],
+    ),
+    (
+      Icons.touch_app_outlined,
+      Color(0xFFF472B6),
+      'دکمه‌های روی کارت',
+      [
+        'اشتراک‌گذاری: پروفایل IKEv2 را به صورت فایل .bvp ذخیره می‌کند و لینک sing-box را کپی می‌کند.',
+        'ویرایش: نام و Block IPv6 را تغییر می‌دهد.',
+        'حذف: پروفایل را پاک می‌کند.',
+      ],
+    ),
+    (
+      Icons.backup_outlined,
+      Color(0xFFFACC15),
+      'پشتیبان‌گیری و بازیابی',
+      [
+        'منو، بک‌آپ، پروفایل‌ها را در یک فایل ذخیره می‌کند؛ با نسخه‌ی اندروید هم سازگار است.',
+        'برگرداندن بک‌آپ، پروفایل‌های فایل را اضافه می‌کند و موارد تکراری را رد می‌کند.',
+        'فایل بک‌آپ را جای امنی نگه دارید؛ کلیدها و رمزهای سرورها داخلش است.',
+      ],
+    ),
+    (
+      Icons.settings_ethernet,
+      Color(0xFF2DD4BF),
+      'TUN و پروکسی',
+      [
+        'سوییچ TUN فقط برای V2Ray است؛ IKEv2 همیشه همه‌ی ترافیک سیستم را از تونل رد می‌کند.',
+        'وقتی TUN روشن است همه‌ی ترافیک سیستم از VPN رد می‌شود.',
+        'وقتی خاموش است پروکسی سیستمی روی 127.0.0.1:2080 تنظیم می‌شود (SOCKS5 و HTTP روی همین پورت). برنامه‌هایی که پروکسی سیستمی را نمی‌خوانند را دستی روی همین آدرس و پورت بگذارید.',
+        'برنامه برای اتصال به دسترسی ادمین نیاز دارد.',
+      ],
+    ),
+    (
+      Icons.build_outlined,
+      Color(0xFFF87171),
+      'رفع مشکل',
+      [
+        'وصل است ولی اینترنت ندارد: سرور یا پروتکل دیگری را امتحان کنید.',
+        'روی در حال اتصال می‌ماند: ممکن است سرور خاموش یا UDP روی شبکه‌ی شما مسدود باشد؛ پینگ بزنید و سرور دیگری انتخاب کنید، یا به V2Ray بروید که معمولاً TCP است.',
+        'از منو، مشاهده‌ی لاگ، می‌توانید لاگ IKEv2 و sing-box را ببینید و برای سازنده بفرستید.',
+      ],
+    ),
+    (
+      Icons.lightbulb_outline,
+      Color(0xFF818CF8),
+      'نکته‌های کاربردی',
+      [
+        'سروری را انتخاب کنید که هم پینگ کم و هم پایداری خوب دارد، نه فقط عدد کمتر.',
+        'اگر پروتکلی روی شبکه‌ی شما مسدود است، به پروتکل دیگر بروید.',
+        'برنامه را از منو، بررسی آپدیت، به‌روز نگه دارید.',
+        'سرورهای رایگان شلوغ می‌شوند. داشتن چند سرور ذخیره‌شده راه جایگزین می‌دهد.',
+      ],
+    ),
+  ];
+
+  Widget _section(int index) {
+    final (icon, accent, title, lines) = _sections[index];
+    final open = _open.contains(index);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: _styledCard(
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(22),
+              onTap: () => setState(
+                  () => open ? _open.remove(index) : _open.add(index)),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    _iconCircle(icon, accent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          color: Color(0xFFF1F5F9),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      open ? Icons.expand_less : Icons.expand_more,
+                      color: const Color(0xFF94A3B8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (open)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  children: [
+                    for (final line in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 7),
+                              child: Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                line,
+                                style: const TextStyle(
+                                  color: Color(0xFFCBD5E1),
+                                  fontSize: 14,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      appBar: AppBar(title: const Text('راهنما')),
+      body: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF4ADE80), Color(0xFF38BDF8)],
+              ),
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.shield, size: 64, color: Color(0xFF04210F)),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'راهنمای بردیا وی‌پی‌ان',
+                        style: TextStyle(
+                          color: Color(0xFF04210F),
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'هر چیزی برای شروع، گرفتن سرور و رفع مشکل لازم است.',
+                        style:
+                            TextStyle(color: Color(0xFF0B3B2A), fontSize: 13.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < _sections.length; i++) _section(i),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(0, 20, 0, 8),
+            child: Text(
+              'بردیا وی‌پی‌ان · نسخه‌ی $appVersion',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
           ),
         ],
