@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
-/// App language: 'fa' or 'en', like the Android values / values-fa.
 final appLang = ValueNotifier<String>('fa');
 
 String tr(String fa, String en) => appLang.value == 'en' ? en : fa;
@@ -122,7 +121,7 @@ class VpnProfile {
       } catch (_) {}
     }
     final body = hash >= 0 ? trimmed.substring(0, hash) : trimmed;
-    // Same link under two names must stay two profiles.
+
     final idSeed = '$body#$name';
     final id = md5.convert(utf8.encode(idSeed)).toString().substring(0, 16);
     return VpnProfile(
@@ -135,7 +134,7 @@ class VpnProfile {
 
   String get subtitle => type == ProfileType.ikev2
       ? 'IKEv2  ${gateway ?? ''}${port != null ? ':$port' : ''}'
-      : 'V2Ray  ${(link ?? '').split('://').first}';
+      : 'V2Ray  ${(link ?? '').split(':
 }
 
 class ProfileStore {
@@ -160,8 +159,7 @@ class ProfileStore {
       }
       return result;
     } catch (_) {
-      // Keep the corrupt file for recovery instead of letting the
-      // next save overwrite every profile.
+
       try {
         if (await _file.exists()) await _file.copy('${_file.path}.bak');
       } catch (_) {}

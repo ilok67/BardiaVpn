@@ -37,8 +37,7 @@ class Cores {
       }
       try {
         final file = File(path(name));
-        // Hash, not just size: a same-size tampered core that the
-        // SYSTEM service runs must be replaced.
+
         final ok = file.existsSync() &&
             file.lengthSync() == bytes.length &&
             sha256.convert(await file.readAsBytes()) ==
@@ -74,16 +73,14 @@ class Cores {
     Directory('${dir.path}\\swanctl\\x509ca').createSync(recursive: true);
   }
 
-  // The IKE service runs these files as SYSTEM, so only
-  // administrators and SYSTEM may write in the cores folder.
   static Future<void> _restrictAcl() async {
     try {
       await Process.run('icacls.exe', [
         dir.parent.path,
         '/inheritance:r',
         '/grant:r',
-        '*S-1-5-32-544:F', // Administrators
-        '*S-1-5-18:F', // SYSTEM
+        '*S-1-5-32-544:F',
+        '*S-1-5-18:F',
         '/T',
         '/C',
         '/Q',

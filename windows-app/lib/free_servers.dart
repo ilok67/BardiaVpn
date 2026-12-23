@@ -703,7 +703,7 @@ class _Templates {
             }
             final grpc = stream['grpcSettings'];
             if (grpc is Map) {
-              // vmess links carry the gRPC service name in path.
+
               t.paths[key] = '${grpc['serviceName'] ?? ''}';
             }
             final httpUp = stream['httpupgradeSettings'];

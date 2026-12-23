@@ -15,7 +15,6 @@ class Ikev2 {
   static Future<ProcessResult> _swanctl(List<String> args) =>
       _run(Cores.path('swanctl.exe'), args);
 
-  
   static Future<ProcessResult> _swanctlRetry(List<String> args) async {
     var r = await _swanctl(args);
     for (var i = 0; i < 8 && r.exitCode != 0 && _viciNotReady(r); i++) {
@@ -126,8 +125,8 @@ class Ikev2 {
         confFile.path,
         '/inheritance:r',
         '/grant:r',
-        '*S-1-5-32-544:F', // Administrators
-        '*S-1-5-18:F', // SYSTEM
+        '*S-1-5-32-544:F',
+        '*S-1-5-18:F',
       ]);
     } catch (_) {}
   }
@@ -230,8 +229,7 @@ class Ikev2 {
   static Future<void> _ensureService() async {
     var query = await _run('sc.exe', ['query', serviceName]);
     if (query.exitCode == 0) {
-      // If the cores folder moved, the installed service still
-      // points at the old charon-svc.exe; recreate it.
+
       final qc = await _run('sc.exe', ['qc', serviceName]);
       if (!qc.stdout
           .toString()
@@ -295,9 +293,6 @@ class Ikev2 {
 
   static const _blockIpv6Rule = 'BardiaVpnBlockIPv6';
 
-  // Android blocks IPv6 in the OS when block-ipv6 is on. On Windows
-  // merely leaving ::/0 out of remote_ts would let IPv6 go direct
-  // with the real address, so block outbound IPv6 while connected.
   static Future<void> _setBlockIpv6(bool enable) async {
     try {
       await Process.run('powershell.exe', [

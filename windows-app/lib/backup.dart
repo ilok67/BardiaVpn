@@ -4,9 +4,7 @@ import 'dart:io';
 import 'profile.dart';
 
 class Backup {
-  // AWG profiles from an Android backup are kept verbatim so a
-  // restore + re-export round trip does not lose them, even though
-  // the Windows app has no AWG engine.
+
   static File get _awgFile {
     final appData =
         Platform.environment['APPDATA'] ?? Directory.systemTemp.path;

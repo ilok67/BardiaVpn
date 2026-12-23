@@ -240,8 +240,7 @@ class V2Ray {
       } catch (_) {}
     });
     proc.exitCode.then((code) async {
-      // A late exit event from a previous process must not kill
-      // the new connection or its proxy.
+
       if (!identical(_process, proc)) return;
       if (code != 0) {
         _lastError ??= 'sing-box exited with code $code';
@@ -273,9 +272,6 @@ class V2Ray {
 
   static bool get isRunning => _process != null;
 
-  /// Clear a leftover system proxy from a previous run that did not
-  /// disconnect cleanly. Only touches the registry if the proxy still
-  /// points at our own address.
   static Future<void> resetLeftoverProxy() async {
     try {
       const key =
@@ -288,8 +284,6 @@ class V2Ray {
     } catch (_) {}
   }
 
-  /// Turn the system proxy off only if it still points at us, so a
-  /// user's own proxy is never switched off by disconnect/exit.
   static Future<void> _clearOwnProxy() async {
     try {
       const key =

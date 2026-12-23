@@ -18,8 +18,6 @@ import 'v2ray.dart';
 
 const appVersion = '6.2.1';
 
-
-
 Future<bool> _isAdmin() async {
   try {
     final r = await Process.run('fltmc', []);
@@ -53,8 +51,7 @@ Future<void> main() async {
     }
     exit(0);
   }
-  // Single instance: a second launch must not reset the proxy or
-  // fight over the tray/tunnel of the running copy.
+
   try {
     final dir = Directory(
         '${Platform.environment['ProgramData'] ?? Directory.systemTemp.path}\\BardiaVpn');
@@ -77,7 +74,7 @@ class BardiaApp extends StatelessWidget {
       title: 'BardiaVpn',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(useMaterial3: true).copyWith(
-        // Same palette as the Android app (res/values/colors.xml).
+
         colorScheme:
             ColorScheme.fromSeed(
               seedColor: const Color(0xFF4ADE80),
@@ -134,7 +131,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   String? _selectedId;
   String? _busyId;
   bool _busyDisconnect = false;
-  int _tab = 0; // 0 = IKEv2, 1 = sing-box, like the Android tabs
+  int _tab = 0;
   bool _pinging = false;
   bool _fetching = false;
 
@@ -169,8 +166,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     });
   }
 
-  // A tunnel left up by a previous run has no profile here; take it
-  // down so the shown state matches reality.
   Future<void> _cleanupLeftoverIke() async {
     try {
       if (await Ikev2.isConnected()) await Ikev2.disconnect();
@@ -247,8 +242,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     _updateTray();
   }
 
-  /// Share like Android: IKEv2 profiles go out as a .bvp file in the
-  /// same JSON format the Android app writes, V2Ray links are copied.
   Future<void> _shareProfile(VpnProfile p) async {
     if (p.type == ProfileType.v2ray) {
       await Clipboard.setData(ClipboardData(text: p.link ?? ''));
@@ -570,8 +563,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     setState(() => _fetching = true);
     try {
       final fetched = await FreeServers.fetch(location);
-      // Like Android: check the current list first and do not add
-      // a server that is already there.
+
       final known = _profiles.map(_dedupKey).toSet();
       var added = 0;
       for (final profile in fetched) {
@@ -689,9 +681,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     );
   }
 
-  /// Identity of a server for duplicate detection: the link for
-  /// V2Ray, gateway:port for IKEv2. The profile id alone is not
-  /// enough, older fetched profiles got a new id on every fetch.
   String _dedupKey(VpnProfile p) {
     if (p.type == ProfileType.v2ray && p.link != null) {
       return 'link:${p.link}';
@@ -703,8 +692,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   }
 
   Future<void> _removeDuplicates() async {
-    // Keep the connected copy if there is one, otherwise the last
-    // copy, which carries the freshest credentials.
+
     final keep = <String, VpnProfile>{};
     for (final p in _profiles) {
       final key = _dedupKey(p);
@@ -976,9 +964,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     );
   }
 
-  // System tray, like the Android quick-settings tile: closing the
-  // window hides it to the tray and the tunnel stays up; the tray
-  // menu shows the window, connects/disconnects and exits for real.
   Future<void> _initTray() async {
     try {
       await windowManager.ensureInitialized();
@@ -1072,9 +1057,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     }
   }
 
-  // Up/down stats like the Android status card: duration, download
-  // and upload speed and totals, refreshed every second while
-  // connected. Counters come from `netstat -e` (all interfaces).
   Timer? _statsTimer;
   DateTime? _connectedAt;
   int? _baseRx;
@@ -1089,8 +1071,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       final r = await Process.run('netstat', ['-e']);
       for (final line in (r.stdout as String).split('\n')) {
         final parts = line.trim().split(RegExp(r'\s+'));
-        // The label word is localized; the row shape is not:
-        // <word> <received> <sent>.
+
         if (parts.length == 3 && int.tryParse(parts[0]) == null) {
           final rx = int.tryParse(parts[1]);
           final tx = int.tryParse(parts[2]);
@@ -1195,8 +1176,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     _statsLine = '';
   }
 
-  // Same menu panel as Android MenuPanel: card under the top bar with
-  // logo header, divider and icon rows.
   void _showMenuPanel() {
     final items = <(IconData, String, bool, VoidCallback)>[
       (
@@ -1435,10 +1414,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     );
   }
 
-  // Same look as the Android app: status card on top, protocol tabs
-  // under it, profile cards below. Colors and sizes come from the
-  // Android layouts and drawables (state_card, tabs_container,
-  // tab_item_background, profile_card, vpn_action_button).
   static const _cyan = Color(0xFF12CFF3);
   static const _muted = Color(0xFF94A3B8);
 
@@ -1837,8 +1812,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   }
 }
 
-// About and Help pages, styled like the Android AboutActivity and
-// HelpActivity: gradient hero, rounded cards, colored icon circles.
 Widget _iconCircle(IconData icon, Color accent, {double size = 40}) {
   return Container(
     width: size,

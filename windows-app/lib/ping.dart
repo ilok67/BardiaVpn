@@ -69,7 +69,7 @@ class ProfilePing {
       final spi =
           Uint8List.fromList(List.generate(8, (_) => rnd.nextInt(256)));
       final ike = _buildIkeSaInit(spi, rnd);
-      // Port 4500 expects a 4-byte non-ESP marker in front of the message.
+
       final natt = Uint8List(ike.length + 4)..setRange(4, ike.length + 4, ike);
 
       final s = await RawDatagramSocket.bind(
@@ -105,7 +105,7 @@ class ProfilePing {
       }
 
       sendAll();
-      // One lost UDP packet must not read as "no answer".
+
       for (final ms in [800, 1600]) {
         Timer(Duration(milliseconds: ms), () {
           if (!completer.isCompleted) {
@@ -126,8 +126,6 @@ class ProfilePing {
     }
   }
 
-  // Accept only replies that echo our initiator SPI, with or without the
-  // NAT-T marker, so unrelated UDP traffic cannot fake a successful ping.
   static bool _isValidResponse(Uint8List data, Uint8List spi) =>
       _looksLikeIke(data, 0, spi) || _looksLikeIke(data, 4, spi);
 
@@ -180,18 +178,18 @@ class ProfilePing {
     keData[0] = 0;
 
     final transforms = BytesBuilder()
-      ..add(_transform(true, 1, 20, 256)) // ENCR AES-GCM-256
-      ..add(_transform(true, 2, 5, 0)) // PRF HMAC-SHA2-256
-      ..add(_transform(false, 4, 14, 0)); // DH group 14
+      ..add(_transform(true, 1, 20, 256))
+      ..add(_transform(true, 2, 5, 0))
+      ..add(_transform(false, 4, 14, 0));
     final t = transforms.toBytes();
     final proposal = BytesBuilder()
       ..addByte(0)
       ..addByte(0)
       ..add(_u16(8 + t.length))
-      ..addByte(1) // proposal #
-      ..addByte(1) // protocol IKE
-      ..addByte(0) // SPI size
-      ..addByte(3) // transform count
+      ..addByte(1)
+      ..addByte(1)
+      ..addByte(0)
+      ..addByte(3)
       ..add(t);
 
     final keBody = BytesBuilder()
@@ -206,12 +204,12 @@ class ProfilePing {
 
     final bb = BytesBuilder()
       ..add(spi)
-      ..add(Uint8List(8)) // responder SPI
-      ..addByte(33) // next payload SA
-      ..addByte(0x20) // version 2.0
-      ..addByte(34) // IKE_SA_INIT
-      ..addByte(0x08) // initiator
-      ..add(_u32(0)) // message ID
+      ..add(Uint8List(8))
+      ..addByte(33)
+      ..addByte(0x20)
+      ..addByte(34)
+      ..addByte(0x08)
+      ..add(_u32(0))
       ..add(_u32(length))
       ..add(sa)
       ..add(ke)
