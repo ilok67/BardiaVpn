@@ -131,6 +131,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   String? _selectedId;
   String? _busyId;
   bool _busyDisconnect = false;
+  bool _cancelRequested = false;
   int _tab = 0;
   bool _pinging = false;
   bool _fetching = false;
@@ -316,7 +317,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                         SingleChildScrollView(
                           child: SelectableText(
                             text,
-                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.start,
                             style: const TextStyle(fontSize: 11),
                           ),
                         ),
@@ -885,6 +886,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
 
   Future<void> _toggle(VpnProfile p) async {
     if (_busyId != null) return;
+    _cancelRequested = false;
     setState(() {
       _selectedId = p.id;
       _busyId = p.id;
@@ -913,6 +915,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         } else {
           await V2Ray.connect(p);
         }
+        if (_cancelRequested) return;
         setState(() => _connectedId = p.id);
         _startStats();
         if (p.type == ProfileType.v2ray && !V2Ray.tunMode) {
@@ -927,11 +930,26 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         }
       }
     } catch (e) {
-      _toast('$e');
+      if (!_cancelRequested) _toast('$e');
     } finally {
       if (mounted) setState(() => _busyId = null);
       _updateTray();
     }
+  }
+
+  Future<void> _cancelConnect() async {
+    _cancelRequested = true;
+    await Ikev2.disconnect();
+    await V2Ray.disconnect();
+    _stopStats();
+    if (mounted) {
+      setState(() {
+        _connectedId = null;
+        _busyId = null;
+      });
+    }
+    _updateTray();
+    _toast(tr('اتصال لغو شد', 'Connection cancelled'));
   }
 
   void _openUrl(String url) {
@@ -1431,7 +1449,9 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       stateText = tr('وی‌پی‌ان فعال نیست', 'VPN is off');
     }
     final shownProfile = connected ?? _selected;
-    final canAct = !busy && (connected != null || _selected != null);
+    final canCancel = busy && !_busyDisconnect;
+    final canAct =
+        canCancel || (!busy && (connected != null || _selected != null));
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       padding: const EdgeInsets.all(14),
@@ -1524,7 +1544,11 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
             width: double.infinity,
             height: 48,
             child: OutlinedButton(
-              onPressed: canAct ? () => _toggle(connected ?? _selected!) : null,
+              onPressed: canCancel
+                  ? _cancelConnect
+                  : canAct
+                      ? () => _toggle(connected ?? _selected!)
+                      : null,
               style: OutlinedButton.styleFrom(
                 backgroundColor: canAct
                     ? const Color(0xFF12344A)
@@ -1544,9 +1568,11 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                 ),
               ),
               child: Text(
-                connected != null
-                    ? tr('قطع اتصال', 'Disconnect')
-                    : tr('اتصال', 'Connect'),
+                canCancel
+                    ? tr('لغو اتصال', 'Cancel')
+                    : connected != null
+                        ? tr('قطع اتصال', 'Disconnect')
+                        : tr('اتصال', 'Connect'),
               ),
             ),
           ),
@@ -1594,6 +1620,28 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     );
   }
 
+
+  String? _flagCode(String name) {
+    final runes = name.runes.toList();
+    if (runes.length >= 2 &&
+        runes[0] >= 0x1F1E6 &&
+        runes[0] <= 0x1F1FF &&
+        runes[1] >= 0x1F1E6 &&
+        runes[1] <= 0x1F1FF) {
+      return String.fromCharCodes(
+          [runes[0] - 0x1F1E6 + 0x41, runes[1] - 0x1F1E6 + 0x41]);
+    }
+    return null;
+  }
+
+  String _displayName(String name) {
+    var n = name;
+    if (_flagCode(n) != null) {
+      n = String.fromCharCodes(n.runes.skip(2));
+    }
+    return n.replaceFirst(RegExp(r'^\s*🌐\s*'), '').trim();
+  }
+
   Widget _profileCard(VpnProfile p) {
     final connected = _connectedId == p.id;
     final selected = _selectedId == p.id;
@@ -1635,7 +1683,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                 children: [
                   Expanded(
                     child: Text(
-                      p.name,
+                      _displayName(p.name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1680,6 +1728,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                       style: const TextStyle(color: _muted, fontSize: 13),
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Text(
                     _pings.containsKey(p.id)
                         ? (ping != null

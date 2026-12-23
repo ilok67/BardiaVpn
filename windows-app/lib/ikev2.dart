@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'cores.dart';
@@ -9,7 +10,11 @@ class Ikev2 {
   static const _legacyFirewallRule = 'BardiaVpn IKE';
 
   static Future<ProcessResult> _run(String exe, List<String> args) {
-    return Process.run(exe, args, workingDirectory: Cores.dir.path);
+    return Process.run(exe, args, workingDirectory: Cores.dir.path)
+        .timeout(const Duration(seconds: 90), onTimeout: () {
+      throw TimeoutException(tr('سرور پاسخ نداد؛ اتصال لغو شد',
+          'Server did not respond; connection cancelled'));
+    });
   }
 
   static Future<ProcessResult> _swanctl(List<String> args) =>
@@ -63,7 +68,7 @@ class Ikev2 {
 
     final remoteId = (p.remoteId != null && p.remoteId!.isNotEmpty)
         ? p.remoteId!
-        : (p.gateway ?? '');
+        : '%any';
 
     final remoteBlock = StringBuffer()
       ..writeln('        remote {')
@@ -81,7 +86,7 @@ class Ikev2 {
     final username = p.username ?? '';
     final localBlock = StringBuffer()
       ..writeln('        local {')
-      ..writeln('            auth = eap-mschapv2');
+      ..writeln('            auth = eap');
     if (username.isNotEmpty) {
       localBlock
         ..writeln('            id = "${_escape(username)}"')
@@ -95,6 +100,7 @@ class Ikev2 {
         '$portLine'
         '        version = 2\n'
         '        mobike = yes\n'
+        '        encap = yes\n'
         '        dpd_delay = 30s\n'
         '        vips = 0.0.0.0, ::\n'
         '\n'

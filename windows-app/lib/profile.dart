@@ -133,8 +133,8 @@ class VpnProfile {
   }
 
   String get subtitle => type == ProfileType.ikev2
-      ? 'IKEv2  ${gateway ?? ''}${port != null ? ':$port' : ''}'
-      : 'V2Ray  ${(link ?? '').split('://').first}';
+      ? '${gateway ?? ''}${port != null ? ':$port' : ''}'
+      : (link ?? '').split('://').first.toUpperCase();
 }
 
 class ProfileStore {
