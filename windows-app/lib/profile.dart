@@ -2,6 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+
+/// App language: 'fa' or 'en', like the Android values / values-fa.
+final appLang = ValueNotifier<String>('fa');
+
+String tr(String fa, String en) => appLang.value == 'en' ? en : fa;
 
 enum ProfileType { ikev2, v2ray }
 

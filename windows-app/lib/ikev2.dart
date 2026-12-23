@@ -257,7 +257,7 @@ class Ikev2 {
       ]);
       if (create.exitCode != 0) {
         throw Exception(
-            'نصب سرویس ناموفق بود (احتمالاً نیاز به Run as Administrator):\n${create.stdout}\n${create.stderr}');
+            tr('نصب سرویس ناموفق بود (احتمالاً نیاز به Run as Administrator):\n${create.stdout}\n${create.stderr}', 'Service install failed (probably needs Run as Administrator):\n${create.stdout}\n${create.stderr}'));
       }
     }
     await _ensureFirewallRule();
@@ -268,7 +268,7 @@ class Ikev2 {
     final start = await _run('sc.exe', ['start', serviceName]);
     if (!await _waitForState('RUNNING')) {
       throw Exception(
-          'سرویس IKE شروع نشد:\n${start.stdout}\n${start.stderr}');
+          tr('سرویس IKE شروع نشد:\n${start.stdout}\n${start.stderr}', 'IKE service did not start:\n${start.stdout}\n${start.stderr}'));
     }
   }
 
@@ -330,7 +330,7 @@ class Ikev2 {
       }
       r = await _swanctlRetry(['--initiate', '--child', 'net']);
       if (r.exitCode != 0) {
-        throw Exception('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}');
+        throw Exception(tr('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}', 'Connection failed:\n${r.stdout}\n${r.stderr}'));
       }
       await _setBlockIpv6(p.blockIpv6);
     } catch (_) {

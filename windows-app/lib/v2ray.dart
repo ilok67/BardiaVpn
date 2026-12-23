@@ -164,7 +164,7 @@ class V2Ray {
         }
         return out;
       default:
-        throw Exception('لینک پشتیبانی نمی‌شود: ${uri.scheme}');
+        throw Exception(tr('لینک پشتیبانی نمی‌شود: ${uri.scheme}', 'Unsupported link: ${uri.scheme}'));
     }
   }
 

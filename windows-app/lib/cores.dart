@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
+import 'profile.dart';
+
 class Cores {
   static const _files = [
     'charon-svc.exe',
@@ -31,7 +33,7 @@ class Cores {
         bytes = data.buffer.asUint8List();
       } catch (_) {
         throw Exception(
-            'فایل core پیدا نشد: $name\nلطفاً نسخه‌ی کامل را نصب کنید.');
+            tr('فایل core پیدا نشد: $name\nلطفاً نسخه‌ی کامل را نصب کنید.', 'Core file not found: $name\nPlease install the full version.'));
       }
       try {
         final file = File(path(name));
@@ -44,7 +46,7 @@ class Cores {
         if (!ok) await file.writeAsBytes(bytes, flush: true);
       } catch (e) {
         throw Exception(
-            'نوشتن فایل core ناموفق بود: $name\nممکن است فایل قفل باشد؛ برنامه را ببندید و دوباره تلاش کنید.\n$e');
+            tr('نوشتن فایل core ناموفق بود: $name\nممکن است فایل قفل باشد؛ برنامه را ببندید و دوباره تلاش کنید.\n$e', 'Could not write core file: $name\nIt may be locked; close the app and try again.\n$e'));
       }
     }
     final conf = File(path('strongswan.conf'));

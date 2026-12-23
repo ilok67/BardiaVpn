@@ -18,10 +18,6 @@ import 'v2ray.dart';
 
 const appVersion = '6.2.1';
 
-/// App language: 'fa' or 'en', like the Android values / values-fa.
-final appLang = ValueNotifier<String>('fa');
-
-String tr(String fa, String en) => appLang.value == 'en' ? en : fa;
 
 
 Future<bool> _isAdmin() async {
