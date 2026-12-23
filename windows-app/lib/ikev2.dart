@@ -92,7 +92,7 @@ class Ikev2 {
 
     final conf = 'connections {\n'
         '    bardia {\n'
-        '        remote_addrs = ${_escape(p.gateway ?? '')}\n'
+        '        remote_addrs = "${_escape(p.gateway ?? '')}"\n'
         '$portLine'
         '        version = 2\n'
         '        mobike = yes\n'
@@ -293,6 +293,28 @@ class Ikev2 {
     } catch (_) {}
   }
 
+  static const _blockIpv6Rule = 'BardiaVpnBlockIPv6';
+
+  // Android blocks IPv6 in the OS when block-ipv6 is on. On Windows
+  // merely leaving ::/0 out of remote_ts would let IPv6 go direct
+  // with the real address, so block outbound IPv6 while connected.
+  static Future<void> _setBlockIpv6(bool enable) async {
+    try {
+      await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        "Remove-NetFirewallRule -DisplayName '$_blockIpv6Rule' -ErrorAction SilentlyContinue",
+      ]);
+      if (enable) {
+        await Process.run('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          "New-NetFirewallRule -DisplayName '$_blockIpv6Rule' -Direction Outbound -Action Block -RemoteAddress '::/0' -Profile Any | Out-Null",
+        ]);
+      }
+    } catch (_) {}
+  }
+
   static Future<void> connect(VpnProfile p) async {
     try {
       await Cores.ensureExtracted();
@@ -310,6 +332,7 @@ class Ikev2 {
       if (r.exitCode != 0) {
         throw Exception('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}');
       }
+      await _setBlockIpv6(p.blockIpv6);
     } catch (_) {
       await disconnect();
       rethrow;
@@ -317,6 +340,7 @@ class Ikev2 {
   }
 
   static Future<void> disconnect() async {
+    await _setBlockIpv6(false);
     try {
       await _swanctl(['--terminate', '--ike', 'bardia']);
     } catch (_) {}
