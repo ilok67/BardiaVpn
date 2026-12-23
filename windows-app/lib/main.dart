@@ -18,6 +18,11 @@ import 'v2ray.dart';
 
 const appVersion = '6.2.1';
 
+/// App language: 'fa' or 'en', like the Android values / values-fa.
+final appLang = ValueNotifier<String>('fa');
+
+String tr(String fa, String en) => appLang.value == 'en' ? en : fa;
+
 Future<bool> _isAdmin() async {
   try {
     final r = await Process.run('fltmc', []);
@@ -99,9 +104,13 @@ class BardiaApp extends StatelessWidget {
           color: Color(0xFF1E293B),
         ),
       ),
-      home: const Directionality(
-        textDirection: TextDirection.rtl,
-        child: HomePage(),
+      home: ValueListenableBuilder<String>(
+        valueListenable: appLang,
+        builder: (context, lang, _) => Directionality(
+          textDirection:
+              lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
+          child: const HomePage(),
+        ),
       ),
     );
   }
@@ -184,6 +193,7 @@ class _HomePageState extends State<HomePage>
         V2Ray.tunMode = j['tun'] as bool? ?? true;
         _tab = j['tab'] as int? ?? 0;
         _selectedId = j['selected'] as String?;
+        appLang.value = j['lang'] as String? ?? 'fa';
       });
     } catch (_) {}
   }
@@ -194,6 +204,7 @@ class _HomePageState extends State<HomePage>
         'tun': V2Ray.tunMode,
         'tab': _tab,
         'selected': _selectedId,
+        'lang': appLang.value,
       }));
     } catch (_) {}
   }
@@ -215,7 +226,7 @@ class _HomePageState extends State<HomePage>
   Future<void> _shareProfile(VpnProfile p) async {
     if (p.type == ProfileType.v2ray) {
       await Clipboard.setData(ClipboardData(text: p.link ?? ''));
-      _toast('لینک پروفایل کپی شد');
+      _toast(tr('لینک پروفایل کپی شد', 'Profile link copied'));
       return;
     }
     final o = <String, dynamic>{
@@ -239,13 +250,13 @@ class _HomePageState extends State<HomePage>
     };
     final base = p.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '_');
     final path = await FilePicker.platform.saveFile(
-      dialogTitle: 'اشتراک‌گذاری پروفایل',
+      dialogTitle: tr('اشتراک‌گذاری پروفایل', 'Share profile'),
       fileName: '${base.isEmpty ? 'profile' : base}.bvp',
     );
     if (path == null) return;
     await File(path)
         .writeAsString(const JsonEncoder.withIndent('  ').convert(o));
-    _toast('پروفایل ذخیره شد');
+    _toast(tr('پروفایل ذخیره شد', 'Profile saved'));
   }
 
   Future<void> _showLog() async {
@@ -255,7 +266,7 @@ class _HomePageState extends State<HomePage>
         final start = lines.length > 300 ? lines.length - 300 : 0;
         return lines.sublist(start).join('\n');
       } catch (_) {
-        return 'لاگی نیست';
+        return tr('لاگی نیست', 'No log');
       }
     }
 
@@ -267,7 +278,7 @@ class _HomePageState extends State<HomePage>
       builder: (context) => DefaultTabController(
         length: 2,
         child: AlertDialog(
-          title: const Text('لاگ'),
+          title: Text(tr('لاگ', 'Log')),
           content: SizedBox(
             width: 640,
             height: 420,
@@ -294,7 +305,7 @@ class _HomePageState extends State<HomePage>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('بستن')),
+                child: Text(tr('بستن', 'Close'))),
           ],
         ),
       ),
@@ -322,20 +333,20 @@ class _HomePageState extends State<HomePage>
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
-          title: const Text('پروفایل دستی IKEv2'),
+          title: Text(tr('پروفایل دستی IKEv2', 'Manual IKEv2 profile')),
           content: SizedBox(
             width: 360,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  field(name, 'نام'),
-                  field(gateway, 'سرور (gateway)'),
-                  field(port, 'پورت (خالی = 500)'),
-                  field(username, 'نام کاربری'),
-                  field(password, 'رمز', obscure: true),
-                  field(remoteId, 'Remote ID (اختیاری)'),
-                  field(cert, 'گواهی CA به صورت base64 (اختیاری)'),
+                  field(name, tr('نام', 'Name')),
+                  field(gateway, tr('سرور (gateway)', 'Server (gateway)')),
+                  field(port, tr('پورت (خالی = 500)', 'Port (empty = 500)')),
+                  field(username, tr('نام کاربری', 'Username')),
+                  field(password, tr('رمز', 'Password'), obscure: true),
+                  field(remoteId, tr('Remote ID (اختیاری)', 'Remote ID (optional)')),
+                  field(cert, tr('گواهی CA به صورت base64 (اختیاری)', 'CA certificate, base64 (optional)')),
                   CheckboxListTile(
                     title: const Text('Block IPv6'),
                     value: blockIpv6,
@@ -348,10 +359,10 @@ class _HomePageState extends State<HomePage>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('لغو')),
+                child: Text(tr('لغو', 'Cancel'))),
             FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('افزودن')),
+                child: Text(tr('افزودن', 'Add'))),
           ],
         ),
       ),
@@ -396,9 +407,9 @@ class _HomePageState extends State<HomePage>
       final text = await File(path).readAsString();
       setState(() => _profiles.add(VpnProfile.fromSswan(text)));
       await _save();
-      _toast('پروفایل اضافه شد');
+      _toast(tr('پروفایل اضافه شد', 'Profile added'));
     } catch (e) {
-      _toast('فایل پروفایل معتبر نیست');
+      _toast(tr('فایل پروفایل معتبر نیست', 'Invalid profile file'));
     }
   }
 
@@ -417,10 +428,10 @@ class _HomePageState extends State<HomePage>
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('لغو')),
+              child: Text(tr('لغو', 'Cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: const Text('افزودن')),
+              child: Text(tr('افزودن', 'Add'))),
         ],
       ),
     );
@@ -428,7 +439,7 @@ class _HomePageState extends State<HomePage>
 
   Future<void> _addLink() async {
     final link = await _askText(
-        'افزودن لینک V2Ray', 'vless://  vmess://  trojan://  ss://');
+        tr('افزودن لینک V2Ray', 'Add V2Ray link'), 'vless://  vmess://  trojan://  ss://');
     if (link == null || link.isEmpty) return;
     setState(() => _profiles.add(VpnProfile.fromLink(link)));
     await _save();
@@ -440,15 +451,15 @@ class _HomePageState extends State<HomePage>
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
-          title: const Text('دریافت سرور رایگان'),
+          title: Text(tr('دریافت سرور رایگان', 'Get free servers')),
           content: SizedBox(
             width: 360,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'کشور را انتخاب کنید و دریافت را بزنید.',
+                Text(
+                  tr('کشور را انتخاب کنید و دریافت را بزنید.', 'Choose a country and tap Get.'),
                   style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                 ),
                 const SizedBox(height: 16),
@@ -471,7 +482,7 @@ class _HomePageState extends State<HomePage>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('لغو')),
+                child: Text(tr('لغو', 'Cancel'))),
             FilledButton.icon(
                 onPressed: () => Navigator.pop(context, selected),
                 style: FilledButton.styleFrom(
@@ -485,7 +496,7 @@ class _HomePageState extends State<HomePage>
                       fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 icon: const Icon(Icons.add),
-                label: const Text('دریافت سرور رایگان')),
+                label: Text(tr('دریافت سرور رایگان', 'Get free servers'))),
           ],
         ),
       ),
@@ -510,16 +521,16 @@ class _HomePageState extends State<HomePage>
       }
       setState(() {});
       await _save();
-      _toast('$added سرور اضافه شد');
+      _toast(tr('$added سرور اضافه شد', '$added servers added'));
     } catch (e) {
-      _toast('گرفتن سرور ناموفق بود: $e');
+      _toast(tr('گرفتن سرور ناموفق بود: $e', 'Failed to fetch servers: $e'));
     } finally {
       if (mounted) setState(() => _fetching = false);
     }
   }
 
   Future<void> _addSubscription() async {
-    final url = await _askText('سابسکریپشن', 'https://...');
+    final url = await _askText(tr('سابسکریپشن', 'Subscription'), 'https://...');
     if (url == null || url.isEmpty) return;
     try {
       final links = await Backup.fetchSubscription(url);
@@ -533,20 +544,20 @@ class _HomePageState extends State<HomePage>
       }
       setState(() {});
       await _save();
-      _toast('$added پروفایل از سابسکریپشن اضافه شد');
+      _toast(tr('$added پروفایل از سابسکریپشن اضافه شد', '$added profiles added from subscription'));
     } catch (e) {
-      _toast('گرفتن سابسکریپشن ناموفق بود');
+      _toast(tr('گرفتن سابسکریپشن ناموفق بود', 'Failed to fetch subscription'));
     }
   }
 
   Future<void> _exportBackup() async {
     final path = await FilePicker.platform.saveFile(
-      dialogTitle: 'بک‌آپ پروفایل‌ها',
+      dialogTitle: tr('بک‌آپ پروفایل‌ها', 'Back up profiles'),
       fileName: 'bardia-vpn-backup.bv',
     );
     if (path == null) return;
     await File(path).writeAsString(Backup.exportJson(_profiles));
-    _toast('بک‌آپ ذخیره شد');
+    _toast(tr('بک‌آپ ذخیره شد', 'Backup saved'));
   }
 
   Future<void> _importBackup() async {
@@ -565,9 +576,9 @@ class _HomePageState extends State<HomePage>
       }
       setState(() {});
       await _save();
-      _toast('$added پروفایل برگردانده شد');
+      _toast(tr('$added پروفایل برگردانده شد', '$added profiles restored'));
     } catch (e) {
-      _toast('فایل بک‌آپ معتبر نیست');
+      _toast(tr('فایل بک‌آپ معتبر نیست', 'Invalid backup file'));
     }
   }
 
@@ -596,7 +607,7 @@ class _HomePageState extends State<HomePage>
     if (removedIds.contains(_connectedId)) _connectedId = null;
     setState(() {});
     await _save();
-    _toast('${before - _profiles.length} پروفایل بدون پینگ حذف شد');
+    _toast(tr('${before - _profiles.length} پروفایل بدون پینگ حذف شد', '${before - _profiles.length} profiles without ping deleted'));
   }
 
   /// Identity of a server for duplicate detection: the link for
@@ -623,7 +634,7 @@ class _HomePageState extends State<HomePage>
     _profiles.removeWhere((p) => keep[_dedupKey(p)] != p);
     setState(() {});
     await _save();
-    _toast('${before - _profiles.length} سرور تکراری حذف شد');
+    _toast(tr('${before - _profiles.length} سرور تکراری حذف شد', '${before - _profiles.length} duplicate servers deleted'));
   }
 
   Future<void> _checkUpdate() async {
@@ -642,27 +653,27 @@ class _HomePageState extends State<HomePage>
         showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('نسخه‌ی جدید'),
-            content: Text('نسخه‌ی $tag منتشر شده (فعلی: $appVersion).'),
+            title: Text(tr('نسخه‌ی جدید', 'New version')),
+            content: Text(tr('نسخه‌ی $tag منتشر شده (فعلی: $appVersion).', 'Version $tag is out (current: $appVersion).')),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('بستن')),
+                  child: Text(tr('بستن', 'Close'))),
               FilledButton(
                 onPressed: () {
                   Process.run('cmd', ['/c', 'start', '', j['html_url']]);
                   Navigator.pop(context);
                 },
-                child: const Text('دانلود'),
+                child: Text(tr('دانلود', 'Download')),
               ),
             ],
           ),
         );
       } else {
-        _toast('آخرین نسخه را داری');
+        _toast(tr('آخرین نسخه را داری', 'You have the latest version'));
       }
     } catch (e) {
-      _toast('بررسی آپدیت ناموفق بود');
+      _toast(tr('بررسی آپدیت ناموفق بود', 'Update check failed'));
     }
   }
 
@@ -673,13 +684,13 @@ class _HomePageState extends State<HomePage>
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
-          title: const Text('ویرایش پروفایل'),
+          title: Text(tr('ویرایش پروفایل', 'Edit profile')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                   controller: nameController,
-                  decoration: const InputDecoration(labelText: 'نام')),
+                  decoration: InputDecoration(labelText: tr('نام', 'Name'))),
               if (p.type == ProfileType.ikev2)
                 CheckboxListTile(
                   title: const Text('Block IPv6'),
@@ -691,10 +702,10 @@ class _HomePageState extends State<HomePage>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('لغو')),
+                child: Text(tr('لغو', 'Cancel'))),
             FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('ذخیره')),
+                child: Text(tr('ذخیره', 'Save'))),
           ],
         ),
       ),
@@ -738,7 +749,7 @@ class _HomePageState extends State<HomePage>
           await V2Ray.disconnect();
         }
         setState(() => _connectedId = null);
-        _toast('قطع شد');
+        _toast(tr('قطع شد', 'Disconnected'));
       } else {
         if (_connectedId != null) {
           await Ikev2.disconnect();
@@ -751,9 +762,9 @@ class _HomePageState extends State<HomePage>
         }
         setState(() => _connectedId = p.id);
         if (p.type == ProfileType.v2ray && !V2Ray.tunMode) {
-          _toast('متصل شد؛ پروکسی: 127.0.0.1:${V2Ray.proxyPort}');
+          _toast(tr('متصل شد؛ پروکسی: 127.0.0.1:${V2Ray.proxyPort}', 'Connected; proxy: 127.0.0.1:${V2Ray.proxyPort}'));
         } else {
-          _toast('متصل شد');
+          _toast(tr('متصل شد', 'Connected'));
         }
       }
     } catch (e) {
@@ -772,7 +783,9 @@ class _HomePageState extends State<HomePage>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: appLang.value == 'en'
+              ? TextDirection.ltr
+              : TextDirection.rtl,
           child: _AboutPage(openUrl: _openUrl),
         ),
       ),
@@ -782,9 +795,11 @@ class _HomePageState extends State<HomePage>
   void _showHelp() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const Directionality(
-          textDirection: TextDirection.rtl,
-          child: _HelpPage(),
+        builder: (_) => Directionality(
+          textDirection: appLang.value == 'en'
+              ? TextDirection.ltr
+              : TextDirection.rtl,
+          child: const _HelpPage(),
         ),
       ),
     );
@@ -810,21 +825,21 @@ class _HomePageState extends State<HomePage>
     try {
       final connected = _connected;
       await trayManager.setToolTip(connected != null
-          ? 'بردیا وی‌پی‌ان — متصل: ${connected.name}'
-          : 'بردیا وی‌پی‌ان — وی‌پی‌ان فعال نیست');
+          ? tr('بردیا وی‌پی‌ان — متصل: ${connected.name}', 'Bardia VPN — connected: ${connected.name}')
+          : tr('بردیا وی‌پی‌ان — وی‌پی‌ان فعال نیست', 'Bardia VPN — VPN is off'));
       await trayManager.setContextMenu(Menu(items: [
-        MenuItem(key: 'show', label: 'نمایش برنامه'),
+        MenuItem(key: 'show', label: tr('نمایش برنامه', 'Show app')),
         MenuItem(
           key: 'toggle',
           label: connected != null
-              ? 'قطع اتصال'
+              ? tr('قطع اتصال', 'Disconnect')
               : (_selected != null
-                  ? 'اتصال: ${_selected!.name}'
-                  : 'اتصال'),
+                  ? tr('اتصال: ${_selected!.name}', 'Connect: ${_selected!.name}')
+                  : tr('اتصال', 'Connect')),
           disabled: connected == null && _selected == null,
         ),
         MenuItem.separator(),
-        MenuItem(key: 'exit', label: 'خروج'),
+        MenuItem(key: 'exit', label: tr('خروج', 'Exit')),
       ]));
     } catch (_) {}
   }
@@ -871,26 +886,27 @@ class _HomePageState extends State<HomePage>
   // logo header, divider and icon rows.
   void _showMenuPanel() {
     final items = <(IconData, String, bool, VoidCallback)>[
-      (Icons.add_circle_outline, 'پروفایل دستی IKEv2', false,
+      (Icons.add_circle_outline, tr('پروفایل دستی IKEv2', 'Manual IKEv2 profile'), false,
           _addManualIkev2),
-      (Icons.link, 'لینک V2Ray', false, _addLink),
-      (Icons.file_open_outlined, 'فایل پروفایل', false, _importFile),
-      (Icons.subscriptions_outlined, 'سابسکریپشن', false, _addSubscription),
-      (Icons.backup_outlined, 'بک‌آپ', false, _exportBackup),
-      (Icons.restore, 'برگرداندن بک‌آپ', false, _importBackup),
-      (Icons.delete_sweep_outlined, 'حذف پروفایل‌های بدون پینگ', true,
+      (Icons.link, tr('لینک V2Ray', 'V2Ray link'), false, _addLink),
+      (Icons.file_open_outlined, tr('فایل پروفایل', 'Profile file'), false, _importFile),
+      (Icons.subscriptions_outlined, tr('سابسکریپشن', 'Subscription'), false, _addSubscription),
+      (Icons.backup_outlined, tr('بک‌آپ', 'Backup'), false, _exportBackup),
+      (Icons.restore, tr('برگرداندن بک‌آپ', 'Restore backup'), false, _importBackup),
+      (Icons.delete_sweep_outlined, tr('حذف پروفایل‌های بدون پینگ', 'Delete profiles without ping'), true,
           _deleteNoPing),
-      (Icons.copy_all_outlined, 'حذف سرورهای تکراری', true,
+      (Icons.copy_all_outlined, tr('حذف سرورهای تکراری', 'Delete duplicate servers'), true,
           _removeDuplicates),
-      (Icons.article_outlined, 'مشاهده‌ی لاگ', false, _showLog),
-      (Icons.refresh, 'بررسی آپدیت', false, _checkUpdate),
-      (Icons.help_outline, 'راهنما', false, _showHelp),
-      (Icons.info_outline, 'درباره', false, _showAbout),
+      (Icons.article_outlined, tr('مشاهده‌ی لاگ', 'View log'), false, _showLog),
+      (Icons.refresh, tr('بررسی آپدیت', 'Check for updates'), false, _checkUpdate),
+      (Icons.help_outline, tr('راهنما', 'Help'), false, _showHelp),
+      (Icons.info_outline, tr('درباره', 'About'), false, _showAbout),
     ];
     showDialog<void>(
       context: context,
       builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection:
+            appLang.value == 'en' ? TextDirection.ltr : TextDirection.rtl,
         child: Align(
           alignment: AlignmentDirectional.topStart,
           child: Padding(
@@ -920,7 +936,7 @@ class _HomePageState extends State<HomePage>
                             ),
                             SizedBox(width: 12),
                             Text(
-                              'بردیا وی‌پی‌ان',
+                              tr('بردیا وی‌پی‌ان', 'Bardia VPN'),
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,
@@ -966,6 +982,46 @@ class _HomePageState extends State<HomePage>
                             ),
                           ),
                         ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          appLang.value =
+                              appLang.value == 'en' ? 'fa' : 'en';
+                          _saveSettings();
+                          _updateTray();
+                          Navigator.pop(context);
+                          setState(() {});
+                        },
+                        child: Container(
+                          constraints:
+                              const BoxConstraints(minHeight: 52),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.language,
+                                  size: 24, color: Color(0xFF4ADE80)),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Text(
+                                  tr('زبان: فارسی', 'Language: English'),
+                                  style: const TextStyle(
+                                    color: Color(0xFFF1F5F9),
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                appLang.value == 'en' ? 'فارسی' : 'English',
+                                style: const TextStyle(
+                                  color: Color(0xFF94A3B8),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       StatefulBuilder(
                         builder: (context, setLocal) => Container(
                           constraints: const BoxConstraints(minHeight: 52),
@@ -1020,11 +1076,11 @@ class _HomePageState extends State<HomePage>
     final busy = _busyId != null;
     final String stateText;
     if (busy) {
-      stateText = _busyDisconnect ? 'در حال قطع…' : 'در حال اتصال…';
+      stateText = _busyDisconnect ? tr('در حال قطع…', 'Disconnecting…') : tr('در حال اتصال…', 'Connecting…');
     } else if (connected != null) {
-      stateText = 'متصل';
+      stateText = tr('متصل', 'Connected');
     } else {
-      stateText = 'وی‌پی‌ان فعال نیست';
+      stateText = tr('وی‌پی‌ان فعال نیست', 'VPN is off');
     }
     final shownProfile = connected ?? _selected;
     final canAct = !busy && (connected != null || _selected != null);
@@ -1052,9 +1108,9 @@ class _HomePageState extends State<HomePage>
           const SizedBox(height: 10),
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 82,
-                child: Text('وضعیت:',
+                child: Text(tr('وضعیت:', 'Status:'),
                     style: TextStyle(color: _muted, fontSize: 13)),
               ),
               Expanded(
@@ -1075,9 +1131,9 @@ class _HomePageState extends State<HomePage>
             const SizedBox(height: 8),
             Row(
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 82,
-                  child: Text('پروفایل:',
+                  child: Text(tr('پروفایل:', 'Profile:'),
                       style: TextStyle(color: _muted, fontSize: 13)),
                 ),
                 Expanded(
@@ -1123,7 +1179,7 @@ class _HomePageState extends State<HomePage>
                 textStyle: const TextStyle(
                     fontSize: 14, fontWeight: FontWeight.bold),
               ),
-              child: Text(connected != null ? 'قطع اتصال' : 'اتصال'),
+              child: Text(connected != null ? tr('قطع اتصال', 'Disconnect') : tr('اتصال', 'Connect')),
             ),
           ),
         ],
@@ -1229,11 +1285,11 @@ class _HomePageState extends State<HomePage>
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                  iconBtn(Icons.share_outlined, 'اشتراک‌گذاری',
+                  iconBtn(Icons.share_outlined, tr('اشتراک‌گذاری', 'Share'),
                       busy ? null : () => _shareProfile(p)),
-                  iconBtn(Icons.edit_outlined, 'ویرایش',
+                  iconBtn(Icons.edit_outlined, tr('ویرایش', 'Edit'),
                       busy ? null : () => _editProfile(p)),
-                  iconBtn(Icons.delete_outline, 'حذف',
+                  iconBtn(Icons.delete_outline, tr('حذف', 'Delete'),
                       busy ? null : () => _deleteProfile(p)),
                 ],
               ),
@@ -1250,7 +1306,7 @@ class _HomePageState extends State<HomePage>
                   ),
                   Text(
                     _pings.containsKey(p.id)
-                        ? (ping != null ? '$ping ms' : 'بدون پاسخ')
+                        ? (ping != null ? '$ping ms' : tr('بدون پاسخ', 'No reply'))
                         : '—',
                     style: const TextStyle(color: _muted, fontSize: 13),
                   ),
@@ -1277,7 +1333,7 @@ class _HomePageState extends State<HomePage>
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.menu),
-          tooltip: 'منو',
+          tooltip: tr('منو', 'Menu'),
           onPressed: _showMenuPanel,
         ),
         title: Row(
@@ -1293,7 +1349,7 @@ class _HomePageState extends State<HomePage>
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.speed),
-            tooltip: 'پینگ',
+            tooltip: tr('پینگ', 'Ping'),
             onPressed: _pinging ? null : _pingAll,
           ),
         ],
@@ -1308,7 +1364,7 @@ class _HomePageState extends State<HomePage>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('پروفایلی وجود ندارد.',
+                        Text(tr('پروفایلی وجود ندارد.', 'No profiles.'),
                             style: TextStyle(color: _muted)),
                         const SizedBox(height: 16),
                         FilledButton.icon(
@@ -1324,7 +1380,7 @@ class _HomePageState extends State<HomePage>
                                 fontSize: 15, fontWeight: FontWeight.bold),
                           ),
                           icon: const Icon(Icons.add),
-                          label: const Text('دریافت سرور'),
+                          label: Text(tr('دریافت سرور', 'Get server')),
                         ),
                       ],
                     ),
@@ -1352,7 +1408,7 @@ class _HomePageState extends State<HomePage>
                     strokeWidth: 2, color: Color(0xFF04210F)))
             : const Icon(Icons.add),
         label: Text(
-          _fetching ? 'در حال دریافت سرورها…' : 'دریافت سرور',
+          _fetching ? tr('در حال دریافت سرورها…', 'Fetching servers…') : tr('دریافت سرور', 'Get server'),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
@@ -1493,7 +1549,7 @@ class _AboutPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
-      appBar: AppBar(title: const Text('درباره')),
+      appBar: AppBar(title: Text(tr('درباره', 'About'))),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
@@ -1521,25 +1577,25 @@ class _AboutPage extends StatelessWidget {
                         width: 104, height: 104, fit: BoxFit.cover),
                   ),
                 ),
-                const SizedBox(height: 14),
-                const Text(
-                  'بردیا وی‌پی‌ان',
+                SizedBox(height: 14),
+                Text(
+                  tr('بردیا وی‌پی‌ان', 'Bardia VPN'),
                   style: TextStyle(
                     color: Color(0xFF04210F),
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'یک کلاینت وی‌پی‌ان رایگان و متن‌باز',
+                SizedBox(height: 4),
+                Text(
+                  tr('یک کلاینت وی‌پی‌ان رایگان و متن‌باز', 'A free and open-source VPN client'),
                   style: TextStyle(color: Color(0xFF0B3B2A), fontSize: 14),
                 ),
                 const SizedBox(height: 14),
                 Wrap(
                   alignment: WrapAlignment.center,
                   children: [
-                    _chip('نسخه‌ی $appVersion', filled: true),
+                    _chip(tr('نسخه‌ی $appVersion', 'Version $appVersion'), filled: true),
                     _chip('IKEv2'),
                     _chip('sing-box'),
                   ],
@@ -1553,13 +1609,17 @@ class _AboutPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _sectionTitle(
-                    Icons.info_outline, const Color(0xFF38BDF8), 'درباره‌ی برنامه'),
-                const Padding(
+                    Icons.info_outline, Color(0xFF38BDF8), tr('درباره‌ی برنامه', 'About the app')),
+                Padding(
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
                   child: Text(
-                    'بردیا وی‌پی‌ان دو پروتکل IKEv2 و sing-box را در یک '
-                    'برنامه‌ی ساده کنار هم می‌گذارد تا وقتی یکی مسدود شد، '
-                    'به پروتکل دیگری بروید.',
+                    tr(
+                        'بردیا وی‌پی‌ان دو پروتکل IKEv2 و sing-box را در یک '
+                            'برنامه‌ی ساده کنار هم می‌گذارد تا وقتی یکی مسدود شد، '
+                            'به پروتکل دیگری بروید.',
+                        'Bardia VPN puts IKEv2 and sing-box side by side in '
+                            'one simple app, so when one is blocked you can '
+                            'switch to the other.'),
                     style: TextStyle(
                         color: Color(0xFFCBD5E1), fontSize: 14.5, height: 1.4),
                   ),
@@ -1572,11 +1632,11 @@ class _AboutPage extends StatelessWidget {
             child: Column(
               children: [
                 _sectionTitle(Icons.shield_outlined,
-                    const Color(0xFFA78BFA), 'ساخته‌شده با'),
+                    Color(0xFFA78BFA), tr('ساخته‌شده با', 'Built with')),
                 _infoRow(Icons.shield_outlined, const Color(0xFF4ADE80),
-                    'IKEv2', 'موتور وی‌پی‌ان IKEv2'),
+                    'IKEv2', tr('موتور وی‌پی‌ان IKEv2', 'IKEv2 VPN engine')),
                 _infoRow(Icons.bolt, const Color(0xFFFACC15), 'sing-box',
-                    'پلتفرم پروکسی همه‌کاره برای VLESS، VMess، Trojan و بیشتر'),
+                    tr('پلتفرم پروکسی همه‌کاره برای VLESS، VMess، Trojan و بیشتر', 'Versatile proxy platform for VLESS, VMess, Trojan and more')),
               ],
             ),
           ),
@@ -1585,11 +1645,11 @@ class _AboutPage extends StatelessWidget {
             child: Column(
               children: [
                 _sectionTitle(Icons.open_in_new, const Color(0xFFF472B6),
-                    'ارتباط و سورس'),
-                _linkRow(Icons.send, const Color(0xFF38BDF8), 'تلگرام',
-                    'ارتباط با سازنده', 'https://t.me/falconer1367'),
-                _linkRow(Icons.code, const Color(0xFFA78BFA), 'گیت‌هاب',
-                    'سورس و نسخه‌های جدید',
+                    tr('ارتباط و سورس', 'Contact and source')),
+                _linkRow(Icons.send, Color(0xFF38BDF8), tr('تلگرام', 'Telegram'),
+                    tr('ارتباط با سازنده', 'Contact the developer'), 'https://t.me/falconer1367'),
+                _linkRow(Icons.code, Color(0xFFA78BFA), tr('گیت‌هاب', 'GitHub'),
+                    tr('سورس و نسخه‌های جدید', 'Source and new releases'),
                     'https://github.com/ilok67/BardiaVpn'),
                 const SizedBox(height: 6),
               ],
@@ -1607,12 +1667,12 @@ class _AboutPage extends StatelessWidget {
               children: [
                 _iconCircle(Icons.info_outline, const Color(0xFFFBBF24)),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'استفاده با مسئولیت خودتان',
+                        tr('استفاده با مسئولیت خودتان', 'Use at your own risk'),
                         style: TextStyle(
                           color: Color(0xFFFDE68A),
                           fontSize: 15,
@@ -1620,8 +1680,11 @@ class _AboutPage extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'این نرم‌افزار رایگان به همین شکل و بدون هیچ '
-                        'ضمانتی ارائه می‌شود.',
+                        tr(
+                            'این نرم‌افزار رایگان به همین شکل و بدون هیچ '
+                                'ضمانتی ارائه می‌شود.',
+                            'This free software is provided as-is, without '
+                                'any warranty.'),
                         style:
                             TextStyle(color: Color(0xFFE7D8A8), fontSize: 13),
                       ),
@@ -1631,10 +1694,10 @@ class _AboutPage extends StatelessWidget {
               ],
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(0, 20, 0, 8),
             child: Text(
-              'متن‌باز · GNU GPL',
+              tr('متن‌باز · GNU GPL', 'Open source · GNU GPL'),
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
@@ -1655,98 +1718,98 @@ class _HelpPage extends StatefulWidget {
 class _HelpPageState extends State<_HelpPage> {
   final Set<int> _open = {0};
 
-  static const _sections = <(IconData, Color, String, List<String>)>[
+  static List<(IconData, Color, String, List<String>)> get _sections => <(IconData, Color, String, List<String>)>[
     (
       Icons.bolt,
       Color(0xFF4ADE80),
-      'شروع سریع',
+      tr('شروع سریع', 'Quick start'),
       [
-        'تب دلخواه را باز کنید: IKEv2 یا sing-box.',
-        'با «گرفتن سرور» سرور بگیرید یا لینک و فایل پروفایل خودتان را اضافه کنید.',
-        'روی پروفایل بزنید تا وصل یا قطع شود؛ دکمه‌ی اتصال بالای صفحه هم پروفایل انتخاب‌شده را وصل و قطع می‌کند.',
-        'وضعیت اتصال و نام پروفایل بالای صفحه نشان داده می‌شود.',
+        tr('تب دلخواه را باز کنید: IKEv2 یا sing-box.', 'Open the tab you want: IKEv2 or sing-box.'),
+        tr('با «گرفتن سرور» سرور بگیرید یا لینک و فایل پروفایل خودتان را اضافه کنید.', 'Get servers with “Get server”, or add your own link or profile file.'),
+        tr('روی پروفایل بزنید تا وصل یا قطع شود؛ دکمه‌ی اتصال بالای صفحه هم پروفایل انتخاب‌شده را وصل و قطع می‌کند.', 'Tap a profile to connect or disconnect; the connect button at the top does the same for the selected profile.'),
+        tr('وضعیت اتصال و نام پروفایل بالای صفحه نشان داده می‌شود.', 'Connection status and profile name are shown at the top.'),
       ],
     ),
     (
       Icons.shield_outlined,
       Color(0xFF38BDF8),
-      'دو پروتکل برنامه',
+      tr('دو پروتکل برنامه', 'The two protocols'),
       [
-        'IKEv2: وی‌پی‌ان کلاسیک، سریع و پایدار که همه‌ی ترافیک سیستم را از تونل رد می‌کند.',
-        'sing-box: موتور انعطاف‌پذیری که لینک‌هایی مثل VLESS، VMess، Trojan و Shadowsocks را پشتیبانی می‌کند. برای شبکه‌های فیلترشده انتخاب خوبی است.',
+        tr('IKEv2: وی‌پی‌ان کلاسیک، سریع و پایدار که همه‌ی ترافیک سیستم را از تونل رد می‌کند.', 'IKEv2: classic, fast and stable VPN that routes all system traffic through the tunnel.'),
+        tr('sing-box: موتور انعطاف‌پذیری که لینک‌هایی مثل VLESS، VMess، Trojan و Shadowsocks را پشتیبانی می‌کند. برای شبکه‌های فیلترشده انتخاب خوبی است.', 'sing-box: flexible engine supporting VLESS, VMess, Trojan and Shadowsocks links. A good choice for filtered networks.'),
       ],
     ),
     (
       Icons.cloud_download_outlined,
       Color(0xFFA78BFA),
-      'گرفتن سرور',
+      tr('گرفتن سرور', 'Getting servers'),
       [
-        'کشور را انتخاب کنید تا سرورهای IKEv2 آن کشور گرفته شوند؛ سروری که از قبل در لیست هست دوباره اضافه نمی‌شود.',
-        'گزینه‌ی V2Ray سرورهای vmess و ss می‌آورد. اگر API آن فیلتر است، اول با IKEv2 وصل شوید و بعد سرور V2Ray بگیرید.',
-        'از منو می‌توانید سابسکریپشن اضافه کنید یا پروفایل دستی IKEv2 بسازید.',
+        tr('کشور را انتخاب کنید تا سرورهای IKEv2 آن کشور گرفته شوند؛ سروری که از قبل در لیست هست دوباره اضافه نمی‌شود.', 'Choose a country to fetch its IKEv2 servers; a server already in the list is not added again.'),
+        tr('گزینه‌ی V2Ray سرورهای vmess و ss می‌آورد. اگر API آن فیلتر است، اول با IKEv2 وصل شوید و بعد سرور V2Ray بگیرید.', 'The V2Ray option brings vmess and ss servers. If its API is filtered, connect with IKEv2 first, then fetch V2Ray servers.'),
+        tr('از منو می‌توانید سابسکریپشن اضافه کنید یا پروفایل دستی IKEv2 بسازید.', 'From the menu you can add a subscription or create a manual IKEv2 profile.'),
       ],
     ),
     (
       Icons.speed,
       Color(0xFFFB923C),
-      'پینگ و پاک‌سازی',
+      tr('پینگ و پاک‌سازی', 'Ping and cleanup'),
       [
-        'دکمه‌ی پینگ بالای صفحه همه‌ی سرورهای تب فعلی را می‌سنجد.',
-        'قبل از پینگ اتصال را قطع کنید، وگرنه نتیجه دقیق نیست.',
-        'منو، حذف سرورهای بدون پینگ، سرورهایی را که جواب نداده‌اند پاک می‌کند. اول باید پینگ بزنید.',
-        'حذف سرورهای تکراری نسخه‌های اضافی یک سرور را پاک می‌کند.',
+        tr('دکمه‌ی پینگ بالای صفحه همه‌ی سرورهای تب فعلی را می‌سنجد.', 'The ping button at the top measures all servers in the current tab.'),
+        tr('قبل از پینگ اتصال را قطع کنید، وگرنه نتیجه دقیق نیست.', 'Disconnect before pinging, otherwise results are not accurate.'),
+        tr('منو، حذف سرورهای بدون پینگ، سرورهایی را که جواب نداده‌اند پاک می‌کند. اول باید پینگ بزنید.', 'Menu → Delete profiles without ping removes servers that did not reply. Ping first.'),
+        tr('حذف سرورهای تکراری نسخه‌های اضافی یک سرور را پاک می‌کند.', 'Delete duplicate servers removes extra copies of a server.'),
       ],
     ),
     (
       Icons.touch_app_outlined,
       Color(0xFFF472B6),
-      'دکمه‌های روی کارت',
+      tr('دکمه‌های روی کارت', 'Card buttons'),
       [
-        'اشتراک‌گذاری: پروفایل IKEv2 را به صورت فایل .bvp ذخیره می‌کند و لینک sing-box را کپی می‌کند.',
-        'ویرایش: نام و Block IPv6 را تغییر می‌دهد.',
-        'حذف: پروفایل را پاک می‌کند.',
+        tr('اشتراک‌گذاری: پروفایل IKEv2 را به صورت فایل .bvp ذخیره می‌کند و لینک sing-box را کپی می‌کند.', 'Share: saves an IKEv2 profile as a .bvp file and copies a sing-box link.'),
+        tr('ویرایش: نام و Block IPv6 را تغییر می‌دهد.', 'Edit: changes the name and Block IPv6.'),
+        tr('حذف: پروفایل را پاک می‌کند.', 'Delete: removes the profile.'),
       ],
     ),
     (
       Icons.backup_outlined,
       Color(0xFFFACC15),
-      'پشتیبان‌گیری و بازیابی',
+      tr('پشتیبان‌گیری و بازیابی', 'Backup and restore'),
       [
-        'منو، بک‌آپ، پروفایل‌ها را در یک فایل ذخیره می‌کند؛ با نسخه‌ی اندروید هم سازگار است.',
-        'برگرداندن بک‌آپ، پروفایل‌های فایل را اضافه می‌کند و موارد تکراری را رد می‌کند.',
-        'فایل بک‌آپ را جای امنی نگه دارید؛ کلیدها و رمزهای سرورها داخلش است.',
+        tr('منو، بک‌آپ، پروفایل‌ها را در یک فایل ذخیره می‌کند؛ با نسخه‌ی اندروید هم سازگار است.', 'Menu → Backup saves profiles to a file; it is compatible with the Android version.'),
+        tr('برگرداندن بک‌آپ، پروفایل‌های فایل را اضافه می‌کند و موارد تکراری را رد می‌کند.', 'Restore backup adds the profiles from the file and skips duplicates.'),
+        tr('فایل بک‌آپ را جای امنی نگه دارید؛ کلیدها و رمزهای سرورها داخلش است.', 'Keep the backup file somewhere safe; it contains server keys and passwords.'),
       ],
     ),
     (
       Icons.settings_ethernet,
       Color(0xFF2DD4BF),
-      'TUN و پروکسی',
+      tr('TUN و پروکسی', 'TUN and proxy'),
       [
-        'سوییچ TUN فقط برای V2Ray است؛ IKEv2 همیشه همه‌ی ترافیک سیستم را از تونل رد می‌کند.',
-        'وقتی TUN روشن است همه‌ی ترافیک سیستم از VPN رد می‌شود.',
-        'وقتی خاموش است پروکسی سیستمی روی 127.0.0.1:2080 تنظیم می‌شود (SOCKS5 و HTTP روی همین پورت). برنامه‌هایی که پروکسی سیستمی را نمی‌خوانند را دستی روی همین آدرس و پورت بگذارید.',
-        'برنامه برای اتصال به دسترسی ادمین نیاز دارد.',
+        tr('سوییچ TUN فقط برای V2Ray است؛ IKEv2 همیشه همه‌ی ترافیک سیستم را از تونل رد می‌کند.', 'The TUN switch is only for V2Ray; IKEv2 always routes all system traffic through the tunnel.'),
+        tr('وقتی TUN روشن است همه‌ی ترافیک سیستم از VPN رد می‌شود.', 'With TUN on, all system traffic goes through the VPN.'),
+        tr('وقتی خاموش است پروکسی سیستمی روی 127.0.0.1:2080 تنظیم می‌شود (SOCKS5 و HTTP روی همین پورت). برنامه‌هایی که پروکسی سیستمی را نمی‌خوانند را دستی روی همین آدرس و پورت بگذارید.', 'With TUN off, the system proxy is set to 127.0.0.1:2080 (SOCKS5 and HTTP on the same port). Point apps that ignore the system proxy to this address and port manually.'),
+        tr('برنامه برای اتصال به دسترسی ادمین نیاز دارد.', 'The app needs administrator permission to connect.'),
       ],
     ),
     (
       Icons.build_outlined,
       Color(0xFFF87171),
-      'رفع مشکل',
+      tr('رفع مشکل', 'Troubleshooting'),
       [
-        'وصل است ولی اینترنت ندارد: سرور یا پروتکل دیگری را امتحان کنید.',
-        'روی در حال اتصال می‌ماند: ممکن است سرور خاموش یا UDP روی شبکه‌ی شما مسدود باشد؛ پینگ بزنید و سرور دیگری انتخاب کنید، یا به V2Ray بروید که معمولاً TCP است.',
-        'از منو، مشاهده‌ی لاگ، می‌توانید لاگ IKEv2 و sing-box را ببینید و برای سازنده بفرستید.',
+        tr('وصل است ولی اینترنت ندارد: سرور یا پروتکل دیگری را امتحان کنید.', 'Connected but no internet: try another server or protocol.'),
+        tr('روی در حال اتصال می‌ماند: ممکن است سرور خاموش یا UDP روی شبکه‌ی شما مسدود باشد؛ پینگ بزنید و سرور دیگری انتخاب کنید، یا به V2Ray بروید که معمولاً TCP است.', 'Stuck on connecting: the server may be down or UDP blocked on your network; ping and pick another server, or switch to V2Ray, which is usually TCP.'),
+        tr('از منو، مشاهده‌ی لاگ، می‌توانید لاگ IKEv2 و sing-box را ببینید و برای سازنده بفرستید.', 'From Menu → View log you can see the IKEv2 and sing-box logs and send them to the developer.'),
       ],
     ),
     (
       Icons.lightbulb_outline,
       Color(0xFF818CF8),
-      'نکته‌های کاربردی',
+      tr('نکته‌های کاربردی', 'Useful tips'),
       [
-        'سروری را انتخاب کنید که هم پینگ کم و هم پایداری خوب دارد، نه فقط عدد کمتر.',
-        'اگر پروتکلی روی شبکه‌ی شما مسدود است، به پروتکل دیگر بروید.',
-        'برنامه را از منو، بررسی آپدیت، به‌روز نگه دارید.',
-        'سرورهای رایگان شلوغ می‌شوند. داشتن چند سرور ذخیره‌شده راه جایگزین می‌دهد.',
+        tr('سروری را انتخاب کنید که هم پینگ کم و هم پایداری خوب دارد، نه فقط عدد کمتر.', 'Pick a server with both low ping and good stability, not just the lowest number.'),
+        tr('اگر پروتکلی روی شبکه‌ی شما مسدود است، به پروتکل دیگر بروید.', 'If a protocol is blocked on your network, switch to the other one.'),
+        tr('برنامه را از منو، بررسی آپدیت، به‌روز نگه دارید.', 'Keep the app up to date from Menu → Check for updates.'),
+        tr('سرورهای رایگان شلوغ می‌شوند. داشتن چند سرور ذخیره‌شده راه جایگزین می‌دهد.', 'Free servers get busy. Keeping a few saved servers gives you a fallback.'),
       ],
     ),
   ];
@@ -1836,7 +1899,7 @@ class _HelpPageState extends State<_HelpPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
-      appBar: AppBar(title: const Text('راهنما')),
+      appBar: AppBar(title: Text(tr('راهنما', 'Help'))),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
@@ -1859,7 +1922,7 @@ class _HelpPageState extends State<_HelpPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'راهنمای بردیا وی‌پی‌ان',
+                        tr('راهنمای بردیا وی‌پی‌ان', 'Bardia VPN guide'),
                         style: TextStyle(
                           color: Color(0xFF04210F),
                           fontSize: 21,
@@ -1868,7 +1931,7 @@ class _HelpPageState extends State<_HelpPage> {
                       ),
                       SizedBox(height: 6),
                       Text(
-                        'هر چیزی برای شروع، گرفتن سرور و رفع مشکل لازم است.',
+                        tr('هر چیزی برای شروع، گرفتن سرور و رفع مشکل لازم است.', 'Everything you need to start, get servers and fix problems.'),
                         style:
                             TextStyle(color: Color(0xFF0B3B2A), fontSize: 13.5),
                       ),
@@ -1879,10 +1942,10 @@ class _HelpPageState extends State<_HelpPage> {
             ),
           ),
           for (var i = 0; i < _sections.length; i++) _section(i),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(0, 20, 0, 8),
             child: Text(
-              'بردیا وی‌پی‌ان · نسخه‌ی $appVersion',
+              tr('بردیا وی‌پی‌ان · نسخه‌ی $appVersion', 'Bardia VPN · Version $appVersion'),
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
