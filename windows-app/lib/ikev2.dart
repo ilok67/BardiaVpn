@@ -69,7 +69,7 @@ class Ikev2 {
     final remoteBlock = StringBuffer()
       ..writeln('        remote {')
       ..writeln('            auth = pubkey')
-      ..writeln('            id = ${_escape(remoteId)}');
+      ..writeln('            id = "${_escape(remoteId)}"');
     if (hasCert) {
       remoteBlock.writeln('            cacerts = ca.pem');
     }
@@ -85,8 +85,8 @@ class Ikev2 {
       ..writeln('            auth = eap-mschapv2');
     if (username.isNotEmpty) {
       localBlock
-        ..writeln('            id = ${_escape(username)}')
-        ..writeln('            eap_id = ${_escape(username)}');
+        ..writeln('            id = "${_escape(username)}"')
+        ..writeln('            eap_id = "${_escape(username)}"');
     }
     localBlock.writeln('        }');
 
@@ -96,6 +96,7 @@ class Ikev2 {
         '$portLine'
         '        version = 2\n'
         '        mobike = yes\n'
+        '        dpd_delay = 30s\n'
         '        vips = 0.0.0.0, ::\n'
         '\n'
         '${localBlock.toString()}\n'
@@ -113,13 +114,22 @@ class Ikev2 {
         '\n'
         'secrets {\n'
         '    eap {\n'
-        '        id = ${_escape(p.username ?? '')}\n'
+        '        id = "${_escape(p.username ?? '')}"\n'
         '        secret = "${_escape(p.password ?? '')}"\n'
         '    }\n'
         '}\n';
 
-    await File('${Cores.dir.path}\\swanctl\\swanctl.conf')
-        .writeAsString(conf);
+    final confFile = File('${Cores.dir.path}\\swanctl\\swanctl.conf');
+    await confFile.writeAsString(conf);
+    try {
+      await Process.run('icacls.exe', [
+        confFile.path,
+        '/inheritance:r',
+        '/grant:r',
+        '*S-1-5-32-544:F', // Administrators
+        '*S-1-5-18:F', // SYSTEM
+      ]);
+    } catch (_) {}
   }
 
   static Future<bool> _waitForState(String want,
@@ -218,7 +228,22 @@ class Ikev2 {
   }
 
   static Future<void> _ensureService() async {
-    final query = await _run('sc.exe', ['query', serviceName]);
+    var query = await _run('sc.exe', ['query', serviceName]);
+    if (query.exitCode == 0) {
+      // If the cores folder moved, the installed service still
+      // points at the old charon-svc.exe; recreate it.
+      final qc = await _run('sc.exe', ['qc', serviceName]);
+      if (!qc.stdout
+          .toString()
+          .toLowerCase()
+          .contains(Cores.path('charon-svc.exe').toLowerCase())) {
+        await _run('sc.exe', ['stop', serviceName]);
+        await _waitForState('STOPPED', seconds: 5);
+        await _run('sc.exe', ['delete', serviceName]);
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        query = await _run('sc.exe', ['query', serviceName]);
+      }
+    }
     if (query.exitCode != 0) {
       final create = await _run('sc.exe', [
         'create',

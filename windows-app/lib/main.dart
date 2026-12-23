@@ -33,6 +33,8 @@ Future<bool> _isAdmin() async {
   }
 }
 
+RandomAccessFile? _instanceLock;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows && !await _isAdmin()) {
@@ -53,6 +55,18 @@ Future<void> main() async {
             "'BardiaVpn needs administrator permission to run.', 'BardiaVpn')",
       ]);
     }
+    exit(0);
+  }
+  // Single instance: a second launch must not reset the proxy or
+  // fight over the tray/tunnel of the running copy.
+  try {
+    final dir = Directory(
+        '${Platform.environment['ProgramData'] ?? Directory.systemTemp.path}\\BardiaVpn');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    _instanceLock =
+        File('${dir.path}\\app.lock').openSync(mode: FileMode.write);
+    _instanceLock!.lockSync(FileLock.exclusive);
+  } catch (_) {
     exit(0);
   }
   runApp(const BardiaApp());
@@ -98,13 +112,14 @@ class BardiaApp extends StatelessWidget {
         ),
         popupMenuTheme: const PopupMenuThemeData(color: Color(0xFF1E293B)),
       ),
-      home: ValueListenableBuilder<String>(
+      builder: (context, child) => ValueListenableBuilder<String>(
         valueListenable: appLang,
         builder: (context, lang, _) => Directionality(
           textDirection: lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
-          child: const HomePage(),
+          child: child!,
         ),
       ),
+      home: const HomePage(),
     );
   }
 }
@@ -134,6 +149,17 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     Ikev2.restoreWindowsIkeIfNeeded();
     _initTray();
     _loadSettings();
+    V2Ray.onUnexpectedExit = () {
+      if (!mounted) return;
+      final c = _connected;
+      if (c != null && c.type == ProfileType.v2ray && _busyId == null) {
+        _stopStats();
+        setState(() => _connectedId = null);
+        _toast(tr('اتصال قطع شد', 'Connection lost'));
+        _updateTray();
+      }
+    };
+    _cleanupLeftoverIke();
     ProfileStore.load().then((list) {
       if (!mounted) return;
       setState(() {
@@ -143,7 +169,16 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
           _selectedId = inTab.isEmpty ? null : inTab.first.id;
         }
       });
+      _updateTray();
     });
+  }
+
+  // A tunnel left up by a previous run has no profile here; take it
+  // down so the shown state matches reality.
+  Future<void> _cleanupLeftoverIke() async {
+    try {
+      if (await Ikev2.isConnected()) await Ikev2.disconnect();
+    } catch (_) {}
   }
 
   List<VpnProfile> get _tabProfiles => _profiles
@@ -459,8 +494,12 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       'vless://  vmess://  trojan://  ss://',
     );
     if (link == null || link.isEmpty) return;
-    setState(() => _profiles.add(VpnProfile.fromLink(link)));
-    await _save();
+    try {
+      setState(() => _profiles.add(VpnProfile.fromLink(link)));
+      await _save();
+    } catch (_) {
+      _toast(tr('لینک معتبر نیست', 'Invalid link'));
+    }
   }
 
   Future<String?> _pickLocation() async {
@@ -562,10 +601,11 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       final known = _profiles.map((p) => p.link).toSet();
       var added = 0;
       for (final link in links) {
-        if (known.add(link)) {
+        if (!known.add(link)) continue;
+        try {
           _profiles.add(VpnProfile.fromLink(link));
           added++;
-        }
+        } catch (_) {}
       }
       setState(() {});
       await _save();
@@ -633,8 +673,10 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     final removedIds = <String>{};
     final tabType = _tab == 0 ? ProfileType.ikev2 : ProfileType.v2ray;
     _profiles.removeWhere((p) {
-      final drop =
-          p.type == tabType && _pings.containsKey(p.id) && _pings[p.id] == null;
+      final drop = p.id != _connectedId &&
+          p.type == tabType &&
+          _pings.containsKey(p.id) &&
+          _pings[p.id] == null;
       if (drop) removedIds.add(p.id);
       return drop;
     });
@@ -658,7 +700,9 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     if (p.type == ProfileType.v2ray && p.link != null) {
       return 'link:${p.link}';
     }
-    if (p.gateway != null) return '${p.type.name}:${p.gateway}:${p.port}';
+    if (p.gateway != null) {
+      return '${p.type.name}:${p.gateway}:${p.port}:${p.username ?? ''}';
+    }
     return 'id:${p.id}';
   }
 
@@ -695,11 +739,15 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       );
       req.headers.set(HttpHeaders.userAgentHeader, 'BardiaVpn');
       final resp = await req.close();
+      if (resp.statusCode != 200) {
+        client.close();
+        throw Exception('HTTP ${resp.statusCode}');
+      }
       final body = await resp.transform(utf8.decoder).join();
       client.close();
       final j = jsonDecode(body) as Map<String, dynamic>;
       final tag = (j['tag_name'] as String? ?? '').replaceFirst('v', '');
-      if (tag.isNotEmpty && tag != appVersion) {
+      if (tag.isNotEmpty && _isNewer(tag, appVersion)) {
         if (!mounted) return;
         showDialog<void>(
           context: context,
@@ -734,28 +782,69 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     }
   }
 
+  bool _isNewer(String a, String b) {
+    final x = a.split('.'), y = b.split('.');
+    for (var i = 0; i < 3; i++) {
+      final n = i < x.length ? int.tryParse(x[i]) ?? 0 : 0;
+      final m = i < y.length ? int.tryParse(y[i]) ?? 0 : 0;
+      if (n != m) return n > m;
+    }
+    return false;
+  }
+
   Future<void> _editProfile(VpnProfile p) async {
-    final nameController = TextEditingController(text: p.name);
+    final nameC = TextEditingController(text: p.name);
+    final gatewayC = TextEditingController(text: p.gateway ?? '');
+    final portC = TextEditingController(text: p.port?.toString() ?? '');
+    final userC = TextEditingController(text: p.username ?? '');
+    final passC = TextEditingController(text: p.password ?? '');
+    final remoteIdC = TextEditingController(text: p.remoteId ?? '');
+    final certC = TextEditingController(text: p.certBase64 ?? '');
+    final linkC = TextEditingController(text: p.link ?? '');
     var blockIpv6 = p.blockIpv6;
+    Widget field(TextEditingController c, String label,
+            {bool obscure = false, int maxLines = 1}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: TextField(
+            controller: c,
+            obscureText: obscure,
+            maxLines: maxLines,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
           title: Text(tr('ویرایش پروفایل', 'Edit profile')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: InputDecoration(labelText: tr('نام', 'Name')),
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  field(nameC, tr('نام', 'Name')),
+                  if (p.type == ProfileType.ikev2) ...[
+                    field(gatewayC, tr('سرور (Gateway)', 'Gateway')),
+                    field(portC, tr('پورت (خالی = 500)', 'Port (empty = 500)')),
+                    field(userC, tr('نام کاربری', 'Username')),
+                    field(passC, tr('رمز', 'Password'), obscure: true),
+                    field(remoteIdC, 'Remote ID'),
+                    field(certC, tr('گواهی CA (base64)', 'CA certificate (base64)'),
+                        maxLines: 3),
+                    CheckboxListTile(
+                      title: const Text('Block IPv6'),
+                      value: blockIpv6,
+                      onChanged: (v) =>
+                          setLocal(() => blockIpv6 = v ?? false),
+                    ),
+                  ] else
+                    field(linkC, 'Link', maxLines: 3),
+                ],
               ),
-              if (p.type == ProfileType.ikev2)
-                CheckboxListTile(
-                  title: const Text('Block IPv6'),
-                  value: blockIpv6,
-                  onChanged: (v) => setLocal(() => blockIpv6 = v ?? false),
-                ),
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -772,10 +861,23 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     );
     if (ok == true) {
       setState(() {
-        p.name = nameController.text.trim();
-        p.blockIpv6 = blockIpv6;
+        p.name = nameC.text.trim();
+        if (p.type == ProfileType.ikev2) {
+          p.gateway = gatewayC.text.trim();
+          p.port = int.tryParse(portC.text.trim());
+          p.username = userC.text.trim();
+          p.password = passC.text;
+          p.remoteId =
+              remoteIdC.text.trim().isEmpty ? null : remoteIdC.text.trim();
+          p.certBase64 =
+              certC.text.trim().isEmpty ? null : certC.text.trim();
+          p.blockIpv6 = blockIpv6;
+        } else {
+          p.link = linkC.text.trim();
+        }
       });
       await _save();
+      _updateTray();
     }
   }
 
@@ -819,6 +921,8 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         if (_connectedId != null) {
           await Ikev2.disconnect();
           await V2Ray.disconnect();
+          _stopStats();
+          setState(() => _connectedId = null);
         }
         if (p.type == ProfileType.ikev2) {
           await Ikev2.connect(p);
@@ -989,7 +1093,9 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       final r = await Process.run('netstat', ['-e']);
       for (final line in (r.stdout as String).split('\n')) {
         final parts = line.trim().split(RegExp(r'\s+'));
-        if (parts.length >= 3 && parts[0] == 'Bytes') {
+        // The label word is localized; the row shape is not:
+        // <word> <received> <sent>.
+        if (parts.length == 3 && int.tryParse(parts[0]) == null) {
           final rx = int.tryParse(parts[1]);
           final tx = int.tryParse(parts[2]);
           if (rx != null && tx != null) return (rx, tx);
@@ -1012,7 +1118,28 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     return '${v.toStringAsFixed(1)} ${units[i]}';
   }
 
+  int _statsTicks = 0;
+
   Future<void> _statsTick() async {
+    _statsTicks++;
+    final c = _connected;
+    if (c != null &&
+        c.type == ProfileType.ikev2 &&
+        _busyId == null &&
+        _statsTicks % 5 == 0) {
+      try {
+        if (!await Ikev2.isConnected() &&
+            mounted &&
+            _connectedId == c.id &&
+            _busyId == null) {
+          _stopStats();
+          setState(() => _connectedId = null);
+          _toast(tr('اتصال قطع شد', 'Connection lost'));
+          _updateTray();
+          return;
+        }
+      } catch (_) {}
+    }
     if (_connectedId == null || _connectedAt == null) return;
     final io = await _readTraffic();
     if (!mounted || _connectedId == null) return;
@@ -1288,11 +1415,13 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                                 ),
                                 Switch(
                                   value: V2Ray.tunMode,
-                                  onChanged: (v) {
-                                    setLocal(() => V2Ray.tunMode = v);
-                                    setState(() {});
-                                    _saveSettings();
-                                  },
+                                  onChanged: _connectedId != null
+                                      ? null
+                                      : (v) {
+                                          setLocal(() => V2Ray.tunMode = v);
+                                          setState(() {});
+                                          _saveSettings();
+                                        },
                                 ),
                               ],
                             ),
@@ -1639,7 +1768,12 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       ),
       body: Column(
         children: [
-          _statusCard(),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.45,
+            ),
+            child: SingleChildScrollView(child: _statusCard()),
+          ),
           _tabs(),
           Expanded(
             child: tabProfiles.isEmpty

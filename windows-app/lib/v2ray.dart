@@ -9,6 +9,7 @@ class V2Ray {
   static bool tunMode = true;
   static const proxyPort = 2080;
   static String? _lastError;
+  static void Function()? onUnexpectedExit;
 
   static Map<String, dynamic> _outboundFromLink(String link) {
     final uri = Uri.parse(link);
@@ -32,11 +33,21 @@ class V2Ray {
             'enabled': true,
             'server_name': (j['sni'] as String?)?.isNotEmpty == true
                 ? j['sni']
-                : j['host'],
+                : ((j['host'] as String?)?.isNotEmpty == true
+                    ? j['host']
+                    : j['add']),
             'insecure': false,
           };
         }
-        if (j['net'] == 'ws') {
+        if (j['net'] == 'httpupgrade') {
+          out['transport'] = {
+            'type': 'httpupgrade',
+            'host': j['host'] ?? '',
+            'path': j['path'] ?? '/',
+          };
+        } else if (j['net'] == 'xhttp' || j['net'] == 'splithttp') {
+          throw Exception('xhttp transport is not supported by sing-box');
+        } else if (j['net'] == 'ws') {
           out['transport'] = {
             'type': 'ws',
             'path': j['path'] ?? '/',
@@ -72,8 +83,11 @@ class V2Ray {
             'server_name': q['sni'] ?? uri.host,
             'insecure': q['allowInsecure'] == '1',
           };
-          if ((q['fp'] ?? '').isNotEmpty) {
-            tls['utls'] = {'enabled': true, 'fingerprint': q['fp']};
+          final fp = (q['fp'] ?? '').isNotEmpty
+              ? q['fp']!
+              : (security == 'reality' ? 'chrome' : '');
+          if (fp.isNotEmpty) {
+            tls['utls'] = {'enabled': true, 'fingerprint': fp};
           }
           if (security == 'reality') {
             tls['reality'] = {
@@ -84,7 +98,15 @@ class V2Ray {
           }
           out['tls'] = tls;
         }
-        if (q['type'] == 'ws') {
+        if (q['type'] == 'httpupgrade') {
+          out['transport'] = {
+            'type': 'httpupgrade',
+            'host': q['host'] ?? '',
+            'path': q['path'] ?? '/',
+          };
+        } else if (q['type'] == 'xhttp' || q['type'] == 'splithttp') {
+          throw Exception('xhttp transport is not supported by sing-box');
+        } else if (q['type'] == 'ws') {
           out['transport'] = {
             'type': 'ws',
             'path': q['path'] ?? '/',
@@ -103,8 +125,11 @@ class V2Ray {
         late int port;
         if (rest.contains('@')) {
           final at = rest.lastIndexOf('@');
-          final userInfo = utf8.decode(base64Decode(base64.normalize(
-              Uri.decodeComponent(rest.substring(0, at)))));
+          var userInfo = Uri.decodeComponent(rest.substring(0, at));
+          if (!userInfo.contains(':')) {
+            userInfo =
+                utf8.decode(base64Decode(base64.normalize(userInfo)));
+          }
           final colon = userInfo.indexOf(':');
           method = userInfo.substring(0, colon);
           password = userInfo.substring(colon + 1);
@@ -123,7 +148,7 @@ class V2Ray {
           host = hp.substring(0, hp.lastIndexOf(':'));
           port = int.parse(hp.substring(hp.lastIndexOf(':') + 1));
         }
-        return {
+        final out = <String, dynamic>{
           'type': 'shadowsocks',
           'tag': 'proxy',
           'server': host,
@@ -131,6 +156,13 @@ class V2Ray {
           'method': method,
           'password': password,
         };
+        final plugin = uri.queryParameters['plugin'] ?? '';
+        if (plugin.isNotEmpty) {
+          final semi = plugin.indexOf(';');
+          out['plugin'] = semi < 0 ? plugin : plugin.substring(0, semi);
+          if (semi >= 0) out['plugin_opts'] = plugin.substring(semi + 1);
+        }
+        return out;
       default:
         throw Exception('لینک پشتیبانی نمی‌شود: ${uri.scheme}');
     }
@@ -176,6 +208,10 @@ class V2Ray {
         {'type': 'direct', 'tag': 'direct'},
       ],
       'route': {
+        'rules': [
+          {'action': 'sniff'},
+          {'protocol': 'dns', 'action': 'hijack-dns'},
+        ],
         'final': 'proxy',
         'auto_detect_interface': true,
         'default_domain_resolver': 'local',
@@ -186,23 +222,27 @@ class V2Ray {
     await disconnect();
     final logFile = File('${Cores.dir.path}\\singbox.log');
     _lastError = null;
-    _process = await Process.start(
+    final proc = await Process.start(
       Cores.path('sing-box.exe'),
       ['run', '-c', file.path],
       workingDirectory: Cores.dir.path,
     );
-    _process!.stdout.transform(utf8.decoder).listen((line) {
+    _process = proc;
+    proc.stdout.transform(utf8.decoder).listen((line) {
       try {
         logFile.writeAsStringSync('$line\n', mode: FileMode.append);
       } catch (_) {}
     });
-    _process!.stderr.transform(utf8.decoder).listen((line) {
+    proc.stderr.transform(utf8.decoder).listen((line) {
       _lastError = line;
       try {
         logFile.writeAsStringSync('ERR: $line\n', mode: FileMode.append);
       } catch (_) {}
     });
-    _process!.exitCode.then((code) async {
+    proc.exitCode.then((code) async {
+      // A late exit event from a previous process must not kill
+      // the new connection or its proxy.
+      if (!identical(_process, proc)) return;
       if (code != 0) {
         _lastError ??= 'sing-box exited with code $code';
         try {
@@ -211,7 +251,8 @@ class V2Ray {
         } catch (_) {}
       }
       _process = null;
-      await _setSystemProxy(false);
+      await _clearOwnProxy();
+      onUnexpectedExit?.call();
     });
     await Future<void>.delayed(const Duration(seconds: 1));
     if (_process == null) {
@@ -227,7 +268,7 @@ class V2Ray {
     try {
       p?.kill();
     } catch (_) {}
-    await _setSystemProxy(false);
+    await _clearOwnProxy();
   }
 
   static bool get isRunning => _process != null;
@@ -241,6 +282,20 @@ class V2Ray {
           r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
       final r = await Process.run(
           'reg.exe', ['query', key, '/v', 'ProxyServer']);
+      if (r.stdout.toString().contains('127.0.0.1:$proxyPort')) {
+        await _setSystemProxy(false);
+      }
+    } catch (_) {}
+  }
+
+  /// Turn the system proxy off only if it still points at us, so a
+  /// user's own proxy is never switched off by disconnect/exit.
+  static Future<void> _clearOwnProxy() async {
+    try {
+      const key =
+          r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
+      final r =
+          await Process.run('reg.exe', ['query', key, '/v', 'ProxyServer']);
       if (r.stdout.toString().contains('127.0.0.1:$proxyPort')) {
         await _setSystemProxy(false);
       }
