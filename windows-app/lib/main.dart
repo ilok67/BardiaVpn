@@ -173,11 +173,24 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     } catch (_) {}
   }
 
-  List<VpnProfile> get _tabProfiles => _profiles
-      .where(
-        (p) => p.type == (_tab == 0 ? ProfileType.ikev2 : ProfileType.v2ray),
-      )
-      .toList();
+  int _pingScore(VpnProfile p) {
+    if (!_pings.containsKey(p.id)) return 2147483646;
+    return _pings[p.id] ?? 2147483647;
+  }
+
+  List<VpnProfile> get _tabProfiles {
+    final list = _profiles
+        .where(
+          (p) => p.type == (_tab == 0 ? ProfileType.ikev2 : ProfileType.v2ray),
+        )
+        .toList();
+    list.sort((a, b) {
+      final c = _pingScore(a).compareTo(_pingScore(b));
+      if (c != 0) return c;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return list;
+  }
 
   VpnProfile? get _selected {
     for (final p in _profiles) {
@@ -690,28 +703,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
       return '${p.type.name}:${p.gateway}:${p.port}:${p.username ?? ''}';
     }
     return 'id:${p.id}';
-  }
-
-  Future<void> _removeDuplicates() async {
-
-    final keep = <String, VpnProfile>{};
-    for (final p in _profiles) {
-      final key = _dedupKey(p);
-      final old = keep[key];
-      if (old == null || old.id != _connectedId) keep[key] = p;
-    }
-    final before = _profiles.length;
-    _profiles.removeWhere((p) => keep[_dedupKey(p)] != p);
-    if (!_profiles.any((p) => p.id == _selectedId)) _selectedId = null;
-    setState(() {});
-    await _save();
-    _updateTray();
-    _toast(
-      tr(
-        '${before - _profiles.length} سرور تکراری حذف شد',
-        '${before - _profiles.length} duplicate servers deleted',
-      ),
-    );
   }
 
   Future<void> _checkUpdate() async {
@@ -1227,12 +1218,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         tr('حذف پروفایل‌های بدون پینگ', 'Delete profiles without ping'),
         true,
         _deleteNoPing,
-      ),
-      (
-        Icons.copy_all_outlined,
-        tr('حذف سرورهای تکراری', 'Delete duplicate servers'),
-        true,
-        _removeDuplicates,
       ),
       (Icons.article_outlined, tr('مشاهده‌ی لاگ', 'View log'), false, _showLog),
       (
@@ -2301,10 +2286,6 @@ class _HelpPageState extends State<_HelpPage> {
         tr(
           'منو، حذف سرورهای بدون پینگ، سرورهایی را که جواب نداده‌اند پاک می‌کند. اول باید پینگ بزنید.',
           'Menu → Delete profiles without ping removes servers that did not reply. Ping first.',
-        ),
-        tr(
-          'حذف سرورهای تکراری نسخه‌های اضافی یک سرور را پاک می‌کند.',
-          'Delete duplicate servers removes extra copies of a server.',
         ),
       ],
     ),
