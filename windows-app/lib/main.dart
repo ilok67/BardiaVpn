@@ -86,8 +86,12 @@ class BardiaApp extends StatelessWidget {
             side: const BorderSide(color: Color(0xFF334155)),
           ),
         ),
-        dialogTheme: const DialogThemeData(
-          backgroundColor: Color(0xFF1E293B),
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xFF0B1730),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: Color(0xFF24364F)),
+          ),
         ),
         popupMenuTheme: const PopupMenuThemeData(
           color: Color(0xFF1E293B),
@@ -445,10 +449,19 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
-          title: const Text('گرفتن سرور'),
+          title: const Text('دریافت سرور رایگان'),
           content: SizedBox(
             width: 360,
-            child: DropdownButtonFormField<String>(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'کشور را انتخاب کنید و دریافت را بزنید.',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
               value: selected,
               items: [
                 for (final o in FreeServers.locationOptions)
@@ -457,18 +470,31 @@ class _HomePageState extends State<HomePage> {
                     child: Text(o.label, textDirection: TextDirection.ltr),
                   ),
               ],
-              onChanged: (v) {
-                if (v != null) setLocal(() => selected = v);
-              },
+                  onChanged: (v) {
+                    if (v != null) setLocal(() => selected = v);
+                  },
+                ),
+              ],
             ),
           ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('لغو')),
-            FilledButton(
+            FilledButton.icon(
                 onPressed: () => Navigator.pop(context, selected),
-                child: const Text('دریافت')),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF4ADE80),
+                  foregroundColor: const Color(0xFF04210F),
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  textStyle: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('دریافت سرور رایگان')),
           ],
         ),
       ),
@@ -772,6 +798,144 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // Same menu panel as Android MenuPanel: card under the top bar with
+  // logo header, divider and icon rows.
+  void _showMenuPanel() {
+    final items = <(IconData, String, bool, VoidCallback)>[
+      (Icons.add_circle_outline, 'پروفایل دستی IKEv2', false,
+          _addManualIkev2),
+      (Icons.link, 'لینک V2Ray', false, _addLink),
+      (Icons.file_open_outlined, 'فایل پروفایل', false, _importFile),
+      (Icons.subscriptions_outlined, 'سابسکریپشن', false, _addSubscription),
+      (Icons.backup_outlined, 'بک‌آپ', false, _exportBackup),
+      (Icons.restore, 'برگرداندن بک‌آپ', false, _importBackup),
+      (Icons.delete_sweep_outlined, 'حذف پروفایل‌های بدون پینگ', true,
+          _deleteNoPing),
+      (Icons.copy_all_outlined, 'حذف سرورهای تکراری', true,
+          _removeDuplicates),
+      (Icons.article_outlined, 'مشاهده‌ی لاگ', false, _showLog),
+      (Icons.refresh, 'بررسی آپدیت', false, _checkUpdate),
+      (Icons.help_outline, 'راهنما', false, _showHelp),
+      (Icons.info_outline, 'درباره', false, _showAbout),
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Align(
+          alignment: AlignmentDirectional.topStart,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 64, 8, 8),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                width: 290,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFF334155)),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(10, 10, 10, 12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.shield,
+                                size: 40, color: Color(0xFF4ADE80)),
+                            SizedBox(width: 12),
+                            Text(
+                              'بردیا وی‌پی‌ان',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(
+                          color: Color(0xFF334155), height: 1, indent: 6, endIndent: 6),
+                      const SizedBox(height: 6),
+                      for (final (icon, title, danger, action) in items)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            Navigator.pop(context);
+                            action();
+                          },
+                          child: Container(
+                            constraints:
+                                const BoxConstraints(minHeight: 52),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            child: Row(
+                              children: [
+                                Icon(icon,
+                                    size: 24,
+                                    color: danger
+                                        ? const Color(0xFFF87171)
+                                        : const Color(0xFF4ADE80)),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    style: const TextStyle(
+                                      color: Color(0xFFF1F5F9),
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      StatefulBuilder(
+                        builder: (context, setLocal) => Container(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.settings_ethernet,
+                                  size: 24, color: Color(0xFF4ADE80)),
+                              const SizedBox(width: 16),
+                              const Expanded(
+                                child: Text(
+                                  'TUN (V2Ray)',
+                                  style: TextStyle(
+                                    color: Color(0xFFF1F5F9),
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              Switch(
+                                value: V2Ray.tunMode,
+                                onChanged: (v) {
+                                  setLocal(() => V2Ray.tunMode = v);
+                                  setState(() {});
+                                  _saveSettings();
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // Same look as the Android app: status card on top, protocol tabs
   // under it, profile cards below. Colors and sizes come from the
   // Android layouts and drawables (state_card, tabs_container,
@@ -1038,20 +1202,17 @@ class _HomePageState extends State<HomePage> {
     final tabProfiles = _tabProfiles;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('BardiaVpn'),
+        leading: IconButton(
+          icon: const Icon(Icons.menu),
+          tooltip: 'منو',
+          onPressed: _showMenuPanel,
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.shield, size: 32, color: Color(0xFF4ADE80)),
+          ],
+        ),
         actions: [
-          Row(
-            children: [
-              const Text('TUN (V2Ray)'),
-              Switch(
-                value: V2Ray.tunMode,
-                onChanged: (v) {
-                  setState(() => V2Ray.tunMode = v);
-                  _saveSettings();
-                },
-              ),
-            ],
-          ),
           IconButton(
             icon: _pinging
                 ? const SizedBox(
@@ -1059,51 +1220,8 @@ class _HomePageState extends State<HomePage> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.speed),
-            tooltip: 'پینگ همه',
+            tooltip: 'پینگ',
             onPressed: _pinging ? null : _pingAll,
-          ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              switch (value) {
-                case 'manual':
-                  _addManualIkev2();
-                case 'subscription':
-                  _addSubscription();
-                case 'backup':
-                  _exportBackup();
-                case 'restore':
-                  _importBackup();
-                case 'delete_no_ping':
-                  _deleteNoPing();
-                case 'delete_duplicates':
-                  _removeDuplicates();
-                case 'log':
-                  _showLog();
-                case 'update':
-                  _checkUpdate();
-                case 'help':
-                  _showHelp();
-                case 'about':
-                  _showAbout();
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                  value: 'manual', child: Text('پروفایل دستی IKEv2')),
-              PopupMenuItem(value: 'subscription', child: Text('سابسکریپشن')),
-              PopupMenuItem(value: 'backup', child: Text('بک‌آپ')),
-              PopupMenuItem(value: 'restore', child: Text('برگرداندن بک‌آپ')),
-              PopupMenuItem(
-                  value: 'delete_no_ping',
-                  child: Text('حذف پروفایل‌های بدون پینگ')),
-              PopupMenuItem(
-                  value: 'delete_duplicates',
-                  child: Text('حذف سرورهای تکراری')),
-              PopupMenuItem(value: 'log', child: Text('مشاهده‌ی لاگ')),
-              PopupMenuItem(value: 'update', child: Text('بررسی آپدیت')),
-              PopupMenuItem(value: 'help', child: Text('راهنما')),
-              PopupMenuItem(value: 'about', child: Text('درباره')),
-            ],
           ),
         ],
       ),
@@ -1117,12 +1235,23 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('پروفایلی نیست.',
+                        const Text('پروفایلی وجود ندارد.',
                             style: TextStyle(color: _muted)),
                         const SizedBox(height: 16),
-                        FilledButton(
+                        FilledButton.icon(
                           onPressed: _fetching ? null : _fetchServers,
-                          child: const Text('گرفتن سرور'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF4ADE80),
+                            foregroundColor: const Color(0xFF04210F),
+                            minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            textStyle: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                          icon: const Icon(Icons.add),
+                          label: const Text('دریافت سرور'),
                         ),
                       ],
                     ),
@@ -1134,43 +1263,25 @@ class _HomePageState extends State<HomePage> {
                         _profileCard(tabProfiles[i]),
                   ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _fetching ? null : _fetchServers,
-                    icon: _fetching
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child:
-                                CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.cloud_download),
-                    label: Text(_fetching ? 'در حال دریافت...' : 'گرفتن سرور'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _addLink,
-                    icon: const Icon(Icons.link),
-                    label: const Text('لینک V2Ray'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _importFile,
-                    icon: const Icon(Icons.file_open),
-                    label: const Text('فایل پروفایل'),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
+      ),
+      floatingActionButton: tabProfiles.isEmpty
+          ? null
+          : FloatingActionButton.extended(
+        onPressed: _fetching ? null : _fetchServers,
+        backgroundColor: const Color(0xFF4ADE80),
+        foregroundColor: const Color(0xFF04210F),
+        icon: _fetching
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Color(0xFF04210F)))
+            : const Icon(Icons.add),
+        label: Text(
+          _fetching ? 'در حال دریافت سرورها…' : 'دریافت سرور',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }
