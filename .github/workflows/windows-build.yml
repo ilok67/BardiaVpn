@@ -72,7 +72,7 @@ jobs:
             --enable-kernel-wfp \
             --enable-kernel-iph \
             --enable-pubkey \
-            --enable-eap-mschapv2 \
+            --enable-eap-mschapv2 --enable-eap-md5 --enable-eap-gtc \
             --enable-eap-identity \
             --enable-winhttp \
             --enable-revocation \
