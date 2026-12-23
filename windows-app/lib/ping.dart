@@ -16,6 +16,18 @@ class ProfilePing {
         final j = jsonDecode(raw) as Map<String, dynamic>;
         return ('${j['add']}', int.tryParse('${j['port']}') ?? 443);
       }
+      if (link.startsWith('ss://')) {
+        var rest = link.substring(5).split('#').first.split('?').first;
+        if (!rest.contains('@')) {
+          rest = utf8.decode(base64Decode(base64.normalize(rest)));
+        }
+        final hp = rest.substring(rest.lastIndexOf('@') + 1);
+        final colon = hp.lastIndexOf(':');
+        return (
+          hp.substring(0, colon).replaceAll(RegExp(r'^\[|\]$'), ''),
+          int.parse(hp.substring(colon + 1))
+        );
+      }
       final uri = Uri.parse(link);
       if (uri.host.isNotEmpty) return (uri.host, uri.port);
     } catch (_) {}
@@ -85,9 +97,23 @@ class ProfilePing {
         if (!completer.isCompleted) completer.complete(null);
       });
 
-      for (final port in ports) {
-        s.send(ike, addr, port);
-        s.send(natt, addr, port);
+      void sendAll() {
+        for (final port in ports) {
+          s.send(ike, addr, port);
+          s.send(natt, addr, port);
+        }
+      }
+
+      sendAll();
+      // One lost UDP packet must not read as "no answer".
+      for (final ms in [800, 1600]) {
+        Timer(Duration(milliseconds: ms), () {
+          if (!completer.isCompleted) {
+            try {
+              sendAll();
+            } catch (_) {}
+          }
+        });
       }
 
       return await completer.future;

@@ -4,6 +4,24 @@ import 'dart:io';
 import 'profile.dart';
 
 class Backup {
+  // AWG profiles from an Android backup are kept verbatim so a
+  // restore + re-export round trip does not lose them, even though
+  // the Windows app has no AWG engine.
+  static File get _awgFile {
+    final appData =
+        Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
+    return File('$appData\\BardiaVpn\\awg-backup.json');
+  }
+
+  static List<dynamic> _preservedAwg() {
+    try {
+      if (_awgFile.existsSync()) {
+        return jsonDecode(_awgFile.readAsStringSync()) as List;
+      }
+    } catch (_) {}
+    return [];
+  }
+
   static String exportJson(List<VpnProfile> profiles) {
     final ike = <Map<String, dynamic>>[];
     final links = <String>[];
@@ -38,20 +56,29 @@ class Backup {
       'version': 3,
       'profiles': ike,
       'links': links,
-      'awg': [],
+      'awg': _preservedAwg(),
     });
   }
 
   static List<VpnProfile> importJson(String text) {
     final root = jsonDecode(text) as Map<String, dynamic>;
+    try {
+      final awg = root['awg'];
+      if (awg is List && awg.isNotEmpty) {
+        _awgFile.parent.createSync(recursive: true);
+        _awgFile.writeAsStringSync(jsonEncode(awg));
+      }
+    } catch (_) {}
     final result = <VpnProfile>[];
     final profiles = root['profiles'] as List? ?? [];
+    var index = 0;
     for (final e in profiles) {
+      index++;
       final o = (e as Map).cast<String, dynamic>();
       final split = o['split'] as int?;
       result.add(VpnProfile(
         id: o['uuid'] as String? ??
-            DateTime.now().microsecondsSinceEpoch.toString(),
+            '${DateTime.now().microsecondsSinceEpoch}-$index',
         name: o['name'] as String? ?? 'IKEv2',
         type: ProfileType.ikev2,
         gateway: o['gateway'] as String?,
@@ -75,10 +102,20 @@ class Backup {
   static Future<List<VpnProfile>> fetchIkev2Subscription(String url) async {
     final client = HttpClient();
     try {
-      final request = await client.getUrl(Uri.parse(url));
+      client.connectionTimeout = const Duration(seconds: 15);
+      final request = await client
+          .getUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 20));
       request.headers.set(HttpHeaders.userAgentHeader, 'BardiaVpn');
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response =
+          await request.close().timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
       final decoded = jsonDecode(body);
       final list = decoded is List ? decoded : [];
       return list.map((e) {
@@ -95,10 +132,20 @@ class Backup {
   static Future<List<String>> fetchSubscription(String url) async {
     final client = HttpClient();
     try {
-      final request = await client.getUrl(Uri.parse(url));
+      client.connectionTimeout = const Duration(seconds: 15);
+      final request = await client
+          .getUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 20));
       request.headers.set(HttpHeaders.userAgentHeader, 'BardiaVpn');
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response =
+          await request.close().timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
       var text = body.trim();
       if (!text.contains('://')) {
         try {

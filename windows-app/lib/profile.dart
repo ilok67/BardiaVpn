@@ -98,19 +98,32 @@ class VpnProfile {
   }
 
   factory VpnProfile.fromLink(String link) {
-    var name = 'V2Ray';
-    final hash = link.indexOf('#');
-    if (hash >= 0 && hash + 1 < link.length) {
-      name = Uri.decodeComponent(link.substring(hash + 1));
+    final trimmed = link.trim();
+    const schemes = ['vmess://', 'vless://', 'trojan://', 'ss://'];
+    if (!schemes.any(trimmed.startsWith)) {
+      throw const FormatException('unsupported link');
     }
-    final body = hash >= 0 ? link.substring(0, hash) : link;
-    final idSeed = body.trim();
+    var name = 'V2Ray';
+    final hash = trimmed.indexOf('#');
+    if (hash >= 0 && hash + 1 < trimmed.length) {
+      name = Uri.decodeComponent(trimmed.substring(hash + 1));
+    } else if (trimmed.startsWith('vmess://')) {
+      try {
+        final raw = utf8.decode(base64Decode(base64.normalize(
+            trimmed.substring(8).split('#').first)));
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        if ((j['ps'] as String?)?.isNotEmpty == true) name = j['ps'];
+      } catch (_) {}
+    }
+    final body = hash >= 0 ? trimmed.substring(0, hash) : trimmed;
+    // Same link under two names must stay two profiles.
+    final idSeed = '$body#$name';
     final id = md5.convert(utf8.encode(idSeed)).toString().substring(0, 16);
     return VpnProfile(
       id: id,
       name: name,
       type: ProfileType.v2ray,
-      link: link.trim(),
+      link: trimmed,
     );
   }
 
@@ -132,16 +145,29 @@ class ProfileStore {
     try {
       if (!await _file.exists()) return [];
       final list = jsonDecode(await _file.readAsString()) as List;
-      return list
-          .map((e) => VpnProfile.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+      final result = <VpnProfile>[];
+      for (final e in list) {
+        try {
+          result.add(
+              VpnProfile.fromJson((e as Map).cast<String, dynamic>()));
+        } catch (_) {}
+      }
+      return result;
     } catch (_) {
+      // Keep the corrupt file for recovery instead of letting the
+      // next save overwrite every profile.
+      try {
+        if (await _file.exists()) await _file.copy('${_file.path}.bak');
+      } catch (_) {}
       return [];
     }
   }
 
   static Future<void> save(List<VpnProfile> profiles) async {
-    await _file.writeAsString(
-        jsonEncode(profiles.map((p) => p.toJson()).toList()));
+    final tmp = File('${_file.path}.tmp');
+    await tmp.writeAsString(
+        jsonEncode(profiles.map((p) => p.toJson()).toList()),
+        flush: true);
+    await tmp.rename(_file.path);
   }
 }
