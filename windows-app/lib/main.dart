@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -790,6 +791,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         }
       } catch (_) {}
       _connectedId = null;
+      _stopStats();
     }
     if (_selectedId == p.id) _selectedId = null;
     setState(() => _profiles.remove(p));
@@ -812,6 +814,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         } else {
           await V2Ray.disconnect();
         }
+        _stopStats();
         setState(() => _connectedId = null);
         _toast(tr('قطع شد', 'Disconnected'));
       } else {
@@ -825,6 +828,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
           await V2Ray.connect(p);
         }
         setState(() => _connectedId = p.id);
+        _startStats();
         if (p.type == ProfileType.v2ray && !V2Ray.tunMode) {
           _toast(
             tr(
@@ -967,6 +971,106 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         await windowManager.destroy();
         exit(0);
     }
+  }
+
+  // Up/down stats like the Android status card: duration, download
+  // and upload speed and totals, refreshed every second while
+  // connected. Counters come from `netstat -e` (all interfaces).
+  Timer? _statsTimer;
+  DateTime? _connectedAt;
+  int? _baseRx;
+  int? _baseTx;
+  int? _prevRx;
+  int? _prevTx;
+  DateTime? _prevAt;
+  String _statsLine = '';
+
+  Future<(int, int)?> _readTraffic() async {
+    try {
+      final r = await Process.run('netstat', ['-e']);
+      for (final line in (r.stdout as String).split('\n')) {
+        final parts = line.trim().split(RegExp(r'\s+'));
+        if (parts.length >= 3 && parts[0] == 'Bytes') {
+          final rx = int.tryParse(parts[1]);
+          final tx = int.tryParse(parts[2]);
+          if (rx != null && tx != null) return (rx, tx);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  String _formatBytes(int n) {
+    if (n < 0) n = 0;
+    if (n < 1024) return '$n B';
+    var v = n.toDouble();
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    var i = -1;
+    while (v >= 1024 && i < units.length - 1) {
+      v /= 1024;
+      i++;
+    }
+    return '${v.toStringAsFixed(1)} ${units[i]}';
+  }
+
+  Future<void> _statsTick() async {
+    if (_connectedId == null || _connectedAt == null) return;
+    final io = await _readTraffic();
+    if (!mounted || _connectedId == null) return;
+    final now = DateTime.now();
+    var downSpeed = '—';
+    var upSpeed = '—';
+    var downTotal = '—';
+    var upTotal = '—';
+    if (io != null) {
+      _baseRx ??= io.$1;
+      _baseTx ??= io.$2;
+      downTotal = _formatBytes(io.$1 - _baseRx!);
+      upTotal = _formatBytes(io.$2 - _baseTx!);
+      if (_prevRx != null && _prevAt != null) {
+        final sec =
+            now.difference(_prevAt!).inMilliseconds / 1000.0;
+        if (sec >= 0.2) {
+          downSpeed =
+              '${_formatBytes(((io.$1 - _prevRx!) / sec).round())}/s';
+          upSpeed =
+              '${_formatBytes(((io.$2 - _prevTx!) / sec).round())}/s';
+        }
+      }
+      _prevRx = io.$1;
+      _prevTx = io.$2;
+      _prevAt = now;
+    }
+    final elapsed = now.difference(_connectedAt!).inSeconds;
+    final time =
+        '${(elapsed ~/ 3600).toString().padLeft(2, '0')}:${((elapsed % 3600) ~/ 60).toString().padLeft(2, '0')}:${(elapsed % 60).toString().padLeft(2, '0')}';
+    setState(() {
+      _statsLine = tr(
+        'مدت $time\nدانلود $downSpeed  ·  $downTotal\nآپلود $upSpeed  ·  $upTotal',
+        'Time $time\nDown $downSpeed  ·  $downTotal\nUp $upSpeed  ·  $upTotal',
+      );
+    });
+  }
+
+  void _startStats() {
+    _connectedAt = DateTime.now();
+    _baseRx = null;
+    _baseTx = null;
+    _prevRx = null;
+    _prevTx = null;
+    _prevAt = null;
+    _statsLine = '';
+    _statsTimer?.cancel();
+    _statsTimer =
+        Timer.periodic(const Duration(seconds: 1), (_) => _statsTick());
+    _statsTick();
+  }
+
+  void _stopStats() {
+    _statsTimer?.cancel();
+    _statsTimer = null;
+    _connectedAt = null;
+    _statsLine = '';
   }
 
   // Same menu panel as Android MenuPanel: card under the top bar with
@@ -1298,6 +1402,17 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
               ],
             ),
           ],
+          if (connected != null && _statsLine.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              _statsLine,
+              style: const TextStyle(
+                color: Color(0xFFCBD5E1),
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ],
           if (busy) ...[
             const SizedBox(height: 12),
             const LinearProgressIndicator(
@@ -1485,6 +1600,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
 
   @override
   void dispose() {
+    _statsTimer?.cancel();
     windowManager.removeListener(this);
     trayManager.removeListener(this);
     super.dispose();
