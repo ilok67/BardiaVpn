@@ -109,6 +109,7 @@ class Ikev2 {
         '            net {\n'
         '${vip != null ? '                local_ts = $vip/32\n' : ''}'
         '                remote_ts = $ts\n'
+        '                esp_proposals = aes256gcm16, aes128gcm16, aes256-sha256, aes128-sha256\n'
         '                start_action = none\n'
         '                dpd_action = restart\n'
         '            }\n'
