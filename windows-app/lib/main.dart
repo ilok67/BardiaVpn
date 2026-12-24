@@ -1517,7 +1517,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                 ),
                 Expanded(
                   child: Text(
-                    shownProfile.name,
+                    _displayName(shownProfile.name),
                     style: const TextStyle(
                       color: Color(0xFFF8FAFC),
                       fontSize: 15,
@@ -1724,27 +1724,39 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                 ],
               ),
               const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      p.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: TextDirection.ltr,
-                      style: const TextStyle(color: _muted, fontSize: 13),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        p.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(color: _muted, fontSize: 13),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    _pings.containsKey(p.id)
-                        ? (ping != null
-                              ? '$ping ms'
-                              : tr('بدون پاسخ', 'No reply'))
-                        : '—',
-                    style: const TextStyle(color: _muted, fontSize: 13),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Text(
+                      _pings.containsKey(p.id)
+                          ? (ping != null
+                                ? '$ping ms'
+                                : tr('بدون پاسخ', 'No reply'))
+                          : '—',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: !_pings.containsKey(p.id)
+                            ? Colors.white60
+                            : (ping != null
+                                  ? const Color(0xFF4ADE80)
+                                  : const Color(0xFFEF4444)),
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
