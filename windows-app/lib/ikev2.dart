@@ -343,7 +343,7 @@ class Ikev2 {
   static Future<void> _addVipAlias(String vip) async {
     await _powershell(
         "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
-        "if (-not (Get-NetIPAddress -IPAddress $vip -ErrorAction SilentlyContinue)) { New-NetIPAddress -InterfaceIndex \$idx -IPAddress $vip -PrefixLength 32 -SkipAsSource \$false | Out-Null }; "
+        "if (-not (Get-NetIPAddress -IPAddress $vip -ErrorAction SilentlyContinue)) { New-NetIPAddress -InterfaceIndex 1 -IPAddress $vip -PrefixLength 32 -SkipAsSource \$false | Out-Null }; "
         "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8");
     try {
       await _vipMarker.writeAsString(vip);
