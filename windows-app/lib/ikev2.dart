@@ -394,12 +394,14 @@ class Ikev2 {
       }
       r = await _swanctlRetry(['--initiate', '--child', 'net']);
       String? triedVip;
-      for (var attempt = 0; r.exitCode != 0 && attempt < 3; attempt++) {
+      for (var attempt = 0; r.exitCode != 0 && attempt < 10; attempt++) {
         final vip = await _readVipFromLog();
-        if (vip == null || vip == triedVip) break;
-        triedVip = vip;
-        await _addVipAlias(vip);
-        await _writeConfig(p, vip: vip);
+        if (vip == null) break;
+        if (vip != triedVip) {
+          triedVip = vip;
+          await _addVipAlias(vip);
+          await _writeConfig(p, vip: vip);
+        }
         try {
           await _swanctl(['--terminate', '--ike', 'bardia']);
         } catch (_) {}
