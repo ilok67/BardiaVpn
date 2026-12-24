@@ -98,7 +98,7 @@ class Ikev2 {
         '$portLine'
         '        version = 2\n'
         '        mobike = yes\n'
-        '        encap = yes\n'
+        '        encap = ${p.port == 4500 ? 'yes' : 'no'}\n'
         '        dpd_delay = 30s\n'
         '        vips = 0.0.0.0, ::\n'
         '\n'
