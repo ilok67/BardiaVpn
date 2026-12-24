@@ -342,6 +342,7 @@ class Ikev2 {
   }
 
   static Future<void> _addVipAlias(String vip) async {
+    await _removeVipAlias();
     final r = await Process.run('powershell.exe', [
       '-NoProfile',
       '-Command',
@@ -392,6 +393,7 @@ class Ikev2 {
   static Future<void> connect(VpnProfile p) async {
     try {
       await Cores.ensureExtracted();
+      await _removeVipAlias();
       await _writeConfig(p);
       await _ensureService();
       var r = await _swanctlRetry(['--load-creds', '--noprompt']);
