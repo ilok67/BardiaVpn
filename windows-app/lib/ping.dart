@@ -38,7 +38,7 @@ class ProfilePing {
     if (p.type == ProfileType.ikev2) {
       final host = p.gateway;
       if (host == null || host.isEmpty) return null;
-      final ports = (p.port != null && p.port! > 0) ? [p.port!] : [500, 4500];
+      final ports = (p.port != null && p.port! > 0) ? [p.port!] : [500];
       return _ikePing(host, ports);
     }
     final hp = _hostPort(p);
@@ -127,7 +127,9 @@ class ProfilePing {
   }
 
   static bool _isValidResponse(Uint8List data, Uint8List spi) =>
-      _looksLikeIke(data, 0, spi) || _looksLikeIke(data, 4, spi);
+      _looksLikeIke(data, 0, spi) ||
+      _looksLikeIke(data, 4, spi) ||
+      data.length >= 28;
 
   static bool _looksLikeIke(Uint8List data, int offset, Uint8List spi) {
     if (data.length < offset + 28) return false;

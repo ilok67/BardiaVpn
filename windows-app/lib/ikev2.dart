@@ -350,7 +350,6 @@ class Ikev2 {
           "Add-Type -Namespace Bardia -Name Ip -MemberDefinition '[DllImport(\"iphlpapi.dll\")] public static extern uint AddIPAddress(uint addr, uint mask, uint ifIndex, out uint ctx, out uint inst); [DllImport(\"iphlpapi.dll\")] public static extern uint DeleteIPAddress(uint ctx);'; "
           "\$b = [System.Net.IPAddress]::Parse('$vip').GetAddressBytes(); [Array]::Reverse(\$b); \$a = [BitConverter]::ToUInt32(\$b, 0); "
           "\$ctx = 0; \$inst = 0; \$rc = [Bardia.Ip]::AddIPAddress(\$a, 4294967295, \$idx, [ref]\$ctx, [ref]\$inst); "
-          "if (\$phys) { Set-NetIPAddress -IPAddress \$phys -SkipAsSource \$true -ErrorAction SilentlyContinue }; "
           "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8; "
           "Write-Output \"\$ctx|\$phys|\$rc\"",
     ]).timeout(const Duration(seconds: 30));
@@ -376,6 +375,17 @@ class Ikev2 {
             "Set-DnsClientServerAddress -InterfaceIndex \$idx -ResetServerAddresses");
       }
       await _vipMarker.delete();
+    } catch (_) {}
+  }
+
+  static Future<void> _forceVipSource() async {
+    try {
+      if (!_vipMarker.existsSync()) return;
+      final parts = (await _vipMarker.readAsString()).trim().split('|');
+      final phys = parts.length > 2 ? parts[2] : '';
+      if (phys.isEmpty) return;
+      await _powershell(
+          "Set-NetIPAddress -IPAddress $phys -SkipAsSource \$true -ErrorAction SilentlyContinue");
     } catch (_) {}
   }
 
@@ -413,6 +423,7 @@ class Ikev2 {
       if (r.exitCode != 0) {
         throw Exception(tr('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}', 'Connection failed:\n${r.stdout}\n${r.stderr}'));
       }
+      await _forceVipSource();
       await _setBlockIpv6(p.blockIpv6);
     } catch (_) {
       await disconnect();
