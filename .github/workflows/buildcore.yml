@@ -1,0 +1,116 @@
+name: Build cores once
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cores:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64
+
+      - name: Download sources
+        run: |
+          curl -LO https://github.com/openssl/openssl/releases/download/openssl-3.6.4/openssl-3.6.4.tar.gz
+          curl -LO https://download.strongswan.org/strongswan-6.0.4.tar.bz2
+          tar xf openssl-3.6.4.tar.gz
+          tar xf strongswan-6.0.4.tar.bz2
+          curl -LO https://www.wintun.net/builds/wintun-0.14.1.zip
+          unzip -o wintun-0.14.1.zip
+
+      - name: Cross-compile OpenSSL (static)
+        run: |
+          cd openssl-3.6.4
+          ./Configure mingw64 \
+            --cross-compile-prefix=x86_64-w64-mingw32- \
+            --prefix="$GITHUB_WORKSPACE/openssl-build" \
+            no-shared no-asm no-tests
+          make -j"$(nproc)"
+          make install_sw
+
+      - name: Cross-compile strongSwan charon-svc + swanctl
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/openssl-build/lib64/pkgconfig:${{ github.workspace }}/openssl-build/lib/pkgconfig
+          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/openssl-build/lib64/pkgconfig:${{ github.workspace }}/openssl-build/lib/pkgconfig
+        run: |
+          cd strongswan-6.0.4
+          CFLAGS="-I$GITHUB_WORKSPACE/openssl-build/include" \
+          LDFLAGS="-L$GITHUB_WORKSPACE/openssl-build/lib64 -L$GITHUB_WORKSPACE/openssl-build/lib -Wl,--start-group" \
+          LIBS="-Wl,--end-group -lcrypt32 -lws2_32" \
+          ./configure \
+            --host=x86_64-w64-mingw32 \
+            --disable-defaults \
+            --disable-shared \
+            --enable-monolithic \
+            --enable-static \
+            --enable-svc \
+            --enable-ikev2 \
+            --enable-swanctl \
+            --enable-vici \
+            --enable-nonce \
+            --enable-pem \
+            --enable-pkcs1 \
+            --enable-x509 \
+            --enable-openssl \
+            --enable-socket-win \
+            --enable-kernel-wfp \
+            --enable-kernel-iph \
+            --enable-pubkey \
+            --enable-eap-mschapv2 --enable-eap-md5 --enable-eap-gtc \
+            --enable-eap-identity \
+            --enable-winhttp \
+            --enable-revocation \
+            --enable-constraints \
+            --with-swanctldir=swanctl \
+            --with-strongswan-conf=strongswan.conf
+          make -j"$(nproc)"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build slim sing-box (only the tags BardiaVpn uses)
+        run: |
+          git clone --depth 1 --branch v1.14.9 https://github.com/SagerNet/sing-box.git sing-box-src
+          cd sing-box-src
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+            -trimpath \
+            -tags "with_utls,with_gvisor" \
+            -ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=1.14.9" \
+            -o "$GITHUB_WORKSPACE/sing-box.exe" ./cmd/sing-box
+
+      - name: Collect cores
+        run: |
+          mkdir -p cores
+          x86_64-w64-mingw32-strip --strip-all \
+            strongswan-6.0.4/src/charon-svc/charon-svc.exe \
+            strongswan-6.0.4/src/swanctl/swanctl.exe
+          cp strongswan-6.0.4/src/charon-svc/charon-svc.exe cores/
+          cp strongswan-6.0.4/src/swanctl/swanctl.exe cores/
+          cp sing-box.exe cores/
+          cp wintun/bin/amd64/wintun.dll cores/
+          for dll in libwinpthread-1.dll libgcc_s_seh-1.dll; do
+            f=$(find /usr -name "$dll" -path "*x86_64-w64-mingw32*" 2>/dev/null | head -1)
+            [ -n "$f" ] && cp "$f" cores/ || true
+          done
+          ls -la cores/
+
+      - name: Commit cores into the project
+        run: |
+          mkdir -p windows-app/assets/cores
+          cp cores/* windows-app/assets/cores/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add windows-app/assets/cores
+          git diff --cached --quiet || git commit -m "Add prebuilt Windows cores"
+          git push
+
