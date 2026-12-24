@@ -50,7 +50,7 @@ class Ikev2 {
     return '-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----\n';
   }
 
-  static Future<void> _writeConfig(VpnProfile p) async {
+  static Future<void> _writeConfig(VpnProfile p, {String? vip}) async {
     final caDir = Directory('${Cores.dir.path}\\swanctl\\x509ca');
     if (!caDir.existsSync()) caDir.createSync(recursive: true);
 
@@ -107,6 +107,7 @@ class Ikev2 {
         '${remoteBlock.toString()}\n'
         '        children {\n'
         '            net {\n'
+        '${vip != null ? '                local_ts = $vip/32\n' : ''}'
         '                remote_ts = $ts\n'
         '                start_action = none\n'
         '                dpd_action = restart\n'
@@ -314,6 +315,55 @@ class Ikev2 {
     } catch (_) {}
   }
 
+
+  static File get _vipMarker => File(Cores.path('vip-alias.txt'));
+
+  static Future<String?> _readVipFromLog() async {
+    try {
+      final log = File(Cores.path('charon.log'));
+      if (!log.existsSync()) return null;
+      final text = await log.readAsString();
+      final matches = RegExp(r'installing new virtual IP (\d+\.\d+\.\d+\.\d+)')
+          .allMatches(text)
+          .toList();
+      if (matches.isEmpty) return null;
+      return matches.last.group(1);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _powershell(String command) async {
+    try {
+      await Process.run('powershell.exe', ['-NoProfile', '-Command', command])
+          .timeout(const Duration(seconds: 30));
+    } catch (_) {}
+  }
+
+  static Future<void> _addVipAlias(String vip) async {
+    await _powershell(
+        "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
+        "if (-not (Get-NetIPAddress -IPAddress $vip -ErrorAction SilentlyContinue)) { New-NetIPAddress -InterfaceIndex \$idx -IPAddress $vip -PrefixLength 32 -SkipAsSource \$false | Out-Null }; "
+        "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8");
+    try {
+      await _vipMarker.writeAsString(vip);
+    } catch (_) {}
+  }
+
+  static Future<void> _removeVipAlias() async {
+    try {
+      if (!_vipMarker.existsSync()) return;
+      final vip = (await _vipMarker.readAsString()).trim();
+      if (vip.isNotEmpty) {
+        await _powershell(
+            "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
+            "Remove-NetIPAddress -IPAddress $vip -Confirm:\$false -ErrorAction SilentlyContinue; "
+            "Set-DnsClientServerAddress -InterfaceIndex \$idx -ResetServerAddresses");
+      }
+      await _vipMarker.delete();
+    } catch (_) {}
+  }
+
   static Future<void> connect(VpnProfile p) async {
     try {
       await Cores.ensureExtracted();
@@ -328,6 +378,21 @@ class Ikev2 {
         throw Exception('load-conns: ${r.stdout} ${r.stderr}');
       }
       r = await _swanctlRetry(['--initiate', '--child', 'net']);
+      String? triedVip;
+      for (var attempt = 0; r.exitCode != 0 && attempt < 3; attempt++) {
+        final vip = await _readVipFromLog();
+        if (vip == null || vip == triedVip) break;
+        triedVip = vip;
+        await _addVipAlias(vip);
+        await _writeConfig(p, vip: vip);
+        try {
+          await _swanctl(['--terminate', '--ike', 'bardia']);
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(seconds: 1));
+        await _swanctlRetry(['--load-creds', '--noprompt']);
+        await _swanctlRetry(['--load-conns']);
+        r = await _swanctlRetry(['--initiate', '--child', 'net']);
+      }
       if (r.exitCode != 0) {
         throw Exception(tr('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}', 'Connection failed:\n${r.stdout}\n${r.stderr}'));
       }
@@ -340,6 +405,7 @@ class Ikev2 {
 
   static Future<void> disconnect() async {
     await _setBlockIpv6(false);
+    await _removeVipAlias();
     try {
       await _swanctl(['--terminate', '--ike', 'bardia']);
     } catch (_) {}
