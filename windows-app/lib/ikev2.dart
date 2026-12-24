@@ -342,23 +342,37 @@ class Ikev2 {
   }
 
   static Future<void> _addVipAlias(String vip) async {
-    await _powershell(
-        "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
-        "if (-not (Get-NetIPAddress -IPAddress $vip -ErrorAction SilentlyContinue)) { New-NetIPAddress -InterfaceIndex 1 -IPAddress $vip -PrefixLength 32 -SkipAsSource \$false | Out-Null }; "
-        "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8");
+    final r = await Process.run('powershell.exe', [
+      '-NoProfile',
+      '-Command',
+      "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
+          "\$phys = (Get-NetIPAddress -InterfaceIndex \$idx -AddressFamily IPv4 | Where-Object { \$_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress; "
+          "Add-Type -Namespace Bardia -Name Ip -MemberDefinition '[DllImport(\"iphlpapi.dll\")] public static extern uint AddIPAddress(uint addr, uint mask, uint ifIndex, out uint ctx, out uint inst); [DllImport(\"iphlpapi.dll\")] public static extern uint DeleteIPAddress(uint ctx);'; "
+          "\$b = [System.Net.IPAddress]::Parse('$vip').GetAddressBytes(); [Array]::Reverse(\$b); \$a = [BitConverter]::ToUInt32(\$b, 0); "
+          "\$ctx = 0; \$inst = 0; \$rc = [Bardia.Ip]::AddIPAddress(\$a, 4294967295, \$idx, [ref]\$ctx, [ref]\$inst); "
+          "if (\$phys) { Set-NetIPAddress -IPAddress \$phys -SkipAsSource \$true -ErrorAction SilentlyContinue }; "
+          "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8; "
+          "Write-Output \"\$ctx|\$phys|\$rc\"",
+    ]).timeout(const Duration(seconds: 30));
     try {
-      await _vipMarker.writeAsString(vip);
+      await _vipMarker.writeAsString('$vip|${r.stdout.toString().trim()}');
     } catch (_) {}
   }
 
   static Future<void> _removeVipAlias() async {
     try {
       if (!_vipMarker.existsSync()) return;
-      final vip = (await _vipMarker.readAsString()).trim();
+      final parts = (await _vipMarker.readAsString()).trim().split('|');
+      final vip = parts.isNotEmpty ? parts[0] : '';
+      final ctx = parts.length > 1 ? parts[1] : '0';
+      final phys = parts.length > 2 ? parts[2] : '';
       if (vip.isNotEmpty) {
         await _powershell(
             "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
+            "Add-Type -Namespace Bardia -Name Ip -MemberDefinition '[DllImport(\"iphlpapi.dll\")] public static extern uint DeleteIPAddress(uint ctx);'; "
+            "if ($ctx -ne 0) { [Bardia.Ip]::DeleteIPAddress($ctx) | Out-Null }; "
             "Remove-NetIPAddress -IPAddress $vip -Confirm:\$false -ErrorAction SilentlyContinue; "
+            "${phys.isNotEmpty ? "Set-NetIPAddress -IPAddress $phys -SkipAsSource \$false -ErrorAction SilentlyContinue; " : ''}"
             "Set-DnsClientServerAddress -InterfaceIndex \$idx -ResetServerAddresses");
       }
       await _vipMarker.delete();
