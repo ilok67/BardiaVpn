@@ -470,7 +470,20 @@ class Ikev2 {
         r = await _swanctlRetry(['--initiate', '--child', 'net']);
       }
       if (r.exitCode != 0) {
-        throw Exception(tr('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}', 'Connection failed:\n${r.stdout}\n${r.stderr}'));
+        final lines = '${r.stdout}\n${r.stderr}'
+            .split('\n')
+            .map((e) => e.trim())
+            .where((e) =>
+                e.contains('AUTH_FAILED') ||
+                e.contains('no MD4') ||
+                e.contains('certificate') ||
+                e.contains('failed') ||
+                e.contains('no acceptable'))
+            .toList();
+        final detail = lines.isEmpty ? '' : '\n${lines.last}';
+        throw Exception(tr(
+            'اتصال ناموفق بود.$detail\nجزئیات در لاگ برنامه است.',
+            'Connection failed.$detail\nDetails are in the app log.'));
       }
       await _forceVipSource();
       await _setBlockIpv6(true);
