@@ -153,6 +153,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   String? _selectedId;
   String? _busyId;
   bool _busyDisconnect = false;
+  String? _closeAction;
   bool _cancelRequested = false;
   int _tab = 0;
   bool _pinging = false;
@@ -248,6 +249,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         _tab = j['tab'] == 1 ? 1 : 0;
         _selectedId = j['selected'] as String?;
         appLang.value = j['lang'] == 'fa' ? 'fa' : 'en';
+        _closeAction = j['closeAction'] as String?;
       });
       _updateTray();
     } catch (_) {}
@@ -261,6 +263,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
           'tab': _tab,
           'selected': _selectedId,
           'lang': appLang.value,
+          'closeAction': _closeAction,
         }),
       );
     } catch (_) {}
@@ -1078,11 +1081,80 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     } catch (_) {}
   }
 
-  @override
-  void onWindowClose() {
-    windowManager.hide();
+  Future<void> _exitApp() async {
+    try {
+      await Ikev2.disconnect();
+    } catch (_) {}
+    try {
+      await V2Ray.disconnect();
+    } catch (_) {}
+    await trayManager.destroy();
+    await windowManager.destroy();
+    exit(0);
   }
 
+  @override
+  void onWindowClose() async {
+    if (_closeAction == 'tray') {
+      windowManager.hide();
+      return;
+    }
+    if (_closeAction == 'exit') {
+      await _exitApp();
+      return;
+    }
+    var remember = false;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text(tr('بستن برنامه', 'Close app')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr(
+                'برنامه بسته شود یا به سینی سیستم برود؟',
+                'Close the app or minimize to tray?',
+              )),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(tr('انتخابم را به خاطر بسپار', 'Remember my choice')),
+                value: remember,
+                onChanged: (v) => setLocal(() => remember = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'cancel'),
+              child: Text(tr('لغو', 'Cancel')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'tray'),
+              child: Text(tr('سینی سیستم', 'Tray')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'exit'),
+              child: Text(tr('بستن', 'Close')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == 'tray' || choice == 'exit') {
+      if (remember) {
+        _closeAction = choice;
+        _saveSettings();
+      }
+      if (choice == 'tray') {
+        windowManager.hide();
+      } else {
+        await _exitApp();
+      }
+    }
+  }
   @override
   void onTrayIconMouseDown() {
     windowManager.show();
@@ -1104,15 +1176,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         final target = _connected ?? _selected;
         if (target != null) await _toggle(target);
       case 'exit':
-        try {
-          await Ikev2.disconnect();
-        } catch (_) {}
-        try {
-          await V2Ray.disconnect();
-        } catch (_) {}
-        await trayManager.destroy();
-        await windowManager.destroy();
-        exit(0);
+        await _exitApp();
     }
   }
 
