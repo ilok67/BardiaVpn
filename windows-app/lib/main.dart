@@ -941,6 +941,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
 
   Future<void> _cancelConnect() async {
     _cancelRequested = true;
+    await Ikev2.cancelConnect();
     await Ikev2.disconnect();
     await V2Ray.disconnect();
     _stopStats();

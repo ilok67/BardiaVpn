@@ -435,7 +435,17 @@ class Ikev2 {
     } catch (_) {}
   }
 
+  static bool _cancelled = false;
+
+  static Future<void> cancelConnect() async {
+    _cancelled = true;
+    try {
+      await _swanctl(['--terminate', '--ike', 'bardia']);
+    } catch (_) {}
+  }
+
   static Future<void> connect(VpnProfile p) async {
+    _cancelled = false;
     try {
       await Cores.ensureExtracted();
       await _removeVipAlias();
@@ -453,7 +463,9 @@ class Ikev2 {
       }
       r = await _swanctlRetry(['--initiate', '--child', 'net']);
       String? triedVip;
-      for (var attempt = 0; r.exitCode != 0 && attempt < 10; attempt++) {
+      for (var attempt = 0;
+          r.exitCode != 0 && attempt < 10 && !_cancelled;
+          attempt++) {
         final vip = await _readVipFromLog();
         if (vip == null) break;
         if (vip != triedVip) {
