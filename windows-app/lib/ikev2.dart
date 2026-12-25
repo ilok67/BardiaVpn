@@ -140,11 +140,11 @@ class Ikev2 {
 
   static Future<bool> _waitForState(String want,
       {int seconds = 10, String service = serviceName}) async {
-    for (var i = 0; i < seconds * 2; i++) {
+    for (var i = 0; i < seconds * 5; i++) {
       final r = await _run('sc.exe', ['query', service]);
       if (r.exitCode != 0) return false;
       if (r.stdout.toString().contains(want)) return true;
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     return false;
   }
@@ -538,7 +538,7 @@ class Ikev2 {
       await _run('sc.exe', ['stop', serviceName]);
     } catch (_) {}
     await Future.wait([
-      _waitForState('STOPPED', seconds: 5),
+      _waitForState('STOPPED', seconds: 3),
       _restoreWindowsIke(),
     ]);
   }
