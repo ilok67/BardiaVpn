@@ -101,14 +101,14 @@ class Ikev2 {
         '        mobike = yes\n'
         '        encap = ${p.port == 4500 ? 'yes' : 'no'}\n'
         '        dpd_delay = 30s\n'
-        '        vips = ${vip ?? '0.0.0.0, ::'}\n'
+        '        vips = 0.0.0.0, ::\n'
         '\n'
         '${localBlock.toString()}\n'
         '\n'
         '${remoteBlock.toString()}\n'
         '        children {\n'
         '            net {\n'
-        '${vip != null ? '                local_ts = $vip/32\n' : ''}'
+        '${vip != null ? '                local_ts = ${vip.split('.').take(2).join('.')}.0.0/16\n' : ''}'
         '                remote_ts = $ts\n'
         '                esp_proposals = aes256-sha256, aes128-sha256\n'
         '                start_action = none\n'
@@ -484,6 +484,10 @@ class Ikev2 {
         throw Exception(tr(
             'اتصال ناموفق بود.$detail\nجزئیات در لاگ برنامه است.',
             'Connection failed.$detail\nDetails are in the app log.'));
+      }
+      final actualVip = await _readVipFromLog();
+      if (actualVip != null && actualVip != triedVip) {
+        await _addVipAlias(actualVip);
       }
       await _forceVipSource();
       await _setBlockIpv6(true);
