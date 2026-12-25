@@ -1737,6 +1737,9 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                         p.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        textAlign: appLang.value == 'en'
+                            ? TextAlign.left
+                            : TextAlign.right,
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(color: _muted, fontSize: 13),
                       ),

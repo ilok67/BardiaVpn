@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'cores.dart';
@@ -224,7 +225,10 @@ class Ikev2 {
 
   static Future<void> restoreWindowsIkeIfNeeded() async {
     try {
-      if (!await isConnected()) await _setBlockIpv6(false);
+      if (!await isConnected()) {
+        await _setBlockIpv6(false);
+        await _removeVipAlias();
+      }
       if (!_windowsIkeMarker.existsSync()) return;
       if (await isConnected()) return;
       await _run('sc.exe', ['stop', serviceName]);
@@ -350,26 +354,21 @@ class Ikev2 {
     } catch (_) {}
   }
 
-  static Future<int?> _defaultAdapterIndex() async {
-    try {
-      final r = await Process.run('powershell.exe', [
-        '-NoProfile',
-        '-Command',
-        "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex",
-      ]).timeout(const Duration(seconds: 15));
-      return int.tryParse(r.stdout.toString().trim());
-    } catch (_) {
-      return null;
-    }
-  }
-
   static File get _vipMarker => File(Cores.path('vip-alias.txt'));
+
+  static int _logStart = 0;
 
   static Future<String?> _readVipFromLog() async {
     try {
       final log = File(Cores.path('charon.log'));
       if (!log.existsSync()) return null;
-      final text = await log.readAsString();
+      final len = await log.length();
+      final start = _logStart <= len ? _logStart : 0;
+      final raf = await log.open();
+      await raf.setPosition(start);
+      final text =
+          utf8.decode(await raf.read(len - start), allowMalformed: true);
+      await raf.close();
       final matches = RegExp(r'installing new virtual IP (\d+\.\d+\.\d+\.\d+)')
           .allMatches(text)
           .toList();
@@ -442,6 +441,8 @@ class Ikev2 {
       await _removeVipAlias();
       await _writeConfig(p);
       await _ensureService();
+      final lf = File(Cores.path('charon.log'));
+      _logStart = lf.existsSync() ? lf.lengthSync() : 0;
       var r = await _swanctlRetry(['--load-creds', '--noprompt']);
       if (r.exitCode != 0) {
         throw Exception('load-creds: ${r.stdout} ${r.stderr}');
