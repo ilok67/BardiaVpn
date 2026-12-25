@@ -306,16 +306,43 @@ class Ikev2 {
         '-Command',
         "Remove-NetFirewallRule -DisplayName '$_blockIpv6Rule' -ErrorAction SilentlyContinue",
       ]);
+      final idx = await _defaultAdapterIndex();
       if (enable) {
         await Process.run('powershell.exe', [
           '-NoProfile',
           '-Command',
           "New-NetFirewallRule -DisplayName '$_blockIpv6Rule' -Direction Outbound -Action Block -RemoteAddress '::/0' -Profile Any | Out-Null",
         ]);
+        if (idx != null) {
+          await Process.run('powershell.exe', [
+            '-NoProfile',
+            '-Command',
+            "Disable-NetAdapterBinding -InterfaceIndex $idx -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue",
+          ]);
+        }
+      } else if (idx != null) {
+        await Process.run('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          "Enable-NetAdapterBinding -InterfaceIndex $idx -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue",
+        ]);
       }
     } catch (_) {}
   }
 
+
+  static Future<int?> _defaultAdapterIndex() async {
+    try {
+      final r = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex",
+      ]).timeout(const Duration(seconds: 15));
+      return int.tryParse(r.stdout.toString().trim());
+    } catch (_) {
+      return null;
+    }
+  }
 
   static File get _vipMarker => File(Cores.path('vip-alias.txt'));
 
