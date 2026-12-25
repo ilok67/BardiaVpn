@@ -274,10 +274,19 @@ class Ikev2 {
 
     await _run('sc.exe', ['stop', serviceName]);
     await _waitForState('STOPPED');
-    final start = await _run('sc.exe', ['start', serviceName]);
-    if (!await _waitForState('RUNNING')) {
-      throw Exception(
-          tr('سرویس IKE شروع نشد:\n${start.stdout}\n${start.stderr}', 'IKE service did not start:\n${start.stdout}\n${start.stderr}'));
+    var start = await _run('sc.exe', ['start', serviceName]);
+    if (!await _waitForState('RUNNING', seconds: 20)) {
+      final q = await _run('sc.exe', ['queryex', serviceName]);
+      final pid = RegExp(r'PID\s*:\s*(\d+)').firstMatch(q.stdout.toString());
+      if (pid != null && pid.group(1) != '0') {
+        await _run('taskkill.exe', ['/F', '/PID', pid.group(1)!]);
+      }
+      await _waitForState('STOPPED', seconds: 10);
+      start = await _run('sc.exe', ['start', serviceName]);
+      if (!await _waitForState('RUNNING', seconds: 20)) {
+        throw Exception(
+            tr('سرویس IKE شروع نشد:\n${start.stdout}\n${start.stderr}', 'IKE service did not start:\n${start.stdout}\n${start.stderr}'));
+      }
     }
   }
 
