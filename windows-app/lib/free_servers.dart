@@ -35,12 +35,13 @@ class FreeServers {
 
   static const secondaryApi =
       'https://prod-api.mobilejump.mobi/be-data/v7/server_list';
+  static const secondaryApp = 'com.free.vpn.super.hotspot.open';
   static final secondaryAesKey =
       Uint8List.fromList(utf8.encode('01fb3864e37eb5d4ada3a50a1f1a373e'));
   static const secondaryUser = 'myvpn';
   static const secondaryRemoteId = 'node.mobilejump.mobi';
   static const secondaryMax = 100;
-  static const secondaryRegions = ['IR', 'US', 'EU', 'RU', 'DE', 'TR'];
+  static const secondaryRegions = ['IR', 'US', 'DE', 'TR', 'RU', 'IN'];
   static const vipValues = ['true', 'false'];
 
   static const secondaryCa =
@@ -98,16 +99,17 @@ class FreeServers {
     (code: 'v2ray', label: 'V2Ray (filtred)'),
   ];
 
+  
   static final familyMap = <String, String>{
     'supx_v1': 'vmess',
     'supx_v3': 'vmess',
-    'supx_v5': 'vmess',
-    'supx_v7': 'vmess',
+    'supx_v5': 'vless',
+    'supx_v7': 'vless',
     'supx_v10': 'ss',
     'supx_v20': 'ss',
     'supx_v21': 'vmess',
     'supx_v22': 'vmess',
-    'supx_v23': 'vmess',
+    'supx_v23': 'vless',
   };
 
   static String md5Hex(String input) =>
@@ -157,6 +159,7 @@ class FreeServers {
       'CZ': 'Czech Republic',
       'IR': 'Iran',
       'RU': 'Russia',
+      'AT': 'Austria',
     };
     return names[c] ?? (c.isEmpty ? 'Unknown' : c);
   }
@@ -164,7 +167,7 @@ class FreeServers {
   static String _stableId(String seed) {
     final dig = md5.convert(utf8.encode(seed)).bytes;
     final hex = dig.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
+    return '\( {hex.substring(0, 8)}- \){hex.substring(8, 12)}-\( {hex.substring(12, 16)}- \){hex.substring(16, 20)}-${hex.substring(20, 32)}';
   }
 
   static String _cleanCert(String? cert) {
@@ -271,7 +274,7 @@ class FreeServers {
 
   static Future<Map<String, dynamic>> _fetchServerListJson() async {
     final url =
-        '$secondaryApi?platform=android&vip=${_pick(vipValues)}&region=${_pick(secondaryRegions)}&app=';
+        '\( secondaryApi?platform=android&vip= \){_pick(vipValues)}&region=${_pick(secondaryRegions)}&app=$secondaryApp';
     final blob = await _httpBytes(url, 'GET', null, 20000, 20000);
     return _decryptBlob(blob);
   }
@@ -329,13 +332,13 @@ class FreeServers {
       if ('${r['city']}'.isNotEmpty) name += ' – ${r['city']}';
       name += ' :${r['port']}';
       result.add(VpnProfile(
-        id: _stableId('secondary:${r['gateway']}:${r['port']}'),
+        id: _stableId('secondary:\( {r['gateway']}: \){r['port']}'),
         name: name,
         type: ProfileType.ikev2,
         gateway: '${r['gateway']}',
         port: r['port'] as int,
         username: secondaryUser,
-        password: md5Hex('${r['apiPassword']}${r['serverHost']}'),
+        password: md5Hex('\( {r['apiPassword']} \){r['serverHost']}'),
         certBase64: secondaryCa,
         remoteId: secondaryRemoteId,
         blockIpv6: true,
@@ -357,13 +360,13 @@ class FreeServers {
     Object? lastError;
     final body = form.entries
         .map((e) =>
-            '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
+            '\( {Uri.encodeQueryComponent(e.key)}= \){Uri.encodeQueryComponent(e.value)}')
         .join('&');
     final bodyBytes = utf8.encode(body);
     for (final base in baseUrls) {
       try {
         final bytes = await _httpBytes(
-          '${base.replaceAll(RegExp(r'/$'), '')}$path',
+          '\( {base.replaceAll(RegExp(r'/ \)'), '')}$path',
           'POST',
           bodyBytes,
           5000,
@@ -393,8 +396,7 @@ class FreeServers {
       Object? lastError = e;
       for (final address in addresses.take(3)) {
         try {
-          return await _httpBytesOnce(urlSpec, method, body, connectMs,
-              readMs,
+          return await _httpBytesOnce(urlSpec, method, body, connectMs, readMs,
               connectTo: address);
         } catch (err) {
           lastError = err;
@@ -513,19 +515,14 @@ class FreeServers {
 }
 
 class V2RaySecondaryBuilder {
+  
   static List<String> buildLinks(
       Map<String, dynamic> data, int max, String filter) {
     if (max <= 0) return [];
     var want = filter.toLowerCase();
-    if (want != 'vmess' && want != 'ss') want = 'all';
+    if (want != 'vmess' && want != 'ss' && want != 'vless') want = 'all';
+
     final tpl = _Templates.extract(data);
-    final defaults = <String, Map<String, dynamic>>{};
-    for (final s in data['default_services'] as List? ?? []) {
-      if (s is Map) {
-        final m = s.cast<String, dynamic>();
-        defaults['${m['id'] ?? ''}'] = m;
-      }
-    }
     final servers = <Map<String, dynamic>>[];
     void collect(List? arr) {
       if (arr == null) return;
@@ -546,18 +543,9 @@ class V2RaySecondaryBuilder {
       final loc = server['location'];
       final country = loc is Map ? '${loc['country'] ?? ''}' : '';
       final city = loc is Map ? '${loc['city'] ?? ''}' : '';
-      final services = server['services'] as List?;
-      if (services == null || services.isEmpty) {
-        for (final e in defaults.entries) {
-          if (out.length >= max) break;
-          final family = FreeServers.familyMap[e.key];
-          if (family == null) continue;
-          if (!_match(want, family)) continue;
-          _add(out, tpl, e.key, family, serverHost, serverHost,
-              e.value['ports'] as List?, country, city, max);
-        }
-        continue;
-      }
+      final services = server['services'] as List? ?? [];
+      if (services.isEmpty) continue;
+
       for (final svcRaw in services) {
         if (out.length >= max) break;
         if (svcRaw is! Map) continue;
@@ -565,11 +553,11 @@ class V2RaySecondaryBuilder {
         final id = '${svc['id'] ?? ''}';
         final family = FreeServers.familyMap[id];
         if (family == null || !_match(want, family)) continue;
-        var inbound = '${svc['inbound_ip'] ?? serverHost}';
+        var inbound = '${svc['inbound_ip'] ?? serverHost}'.trim();
         if (inbound.isEmpty) inbound = serverHost;
         if (inbound.isEmpty) continue;
-        _add(out, tpl, id, family, inbound, serverHost, svc['ports'] as List?,
-            country, city, max);
+        _add(out, tpl, id, family, inbound, svc['ports'] as List?, country,
+            city, max);
       }
     }
     return out;
@@ -577,8 +565,7 @@ class V2RaySecondaryBuilder {
 
   static bool _match(String want, String family) {
     if (want == 'all') return true;
-    if (want == 'ss') return family == 'ss';
-    return family == 'vmess';
+    return want == family;
   }
 
   static void _add(
@@ -587,47 +574,88 @@ class V2RaySecondaryBuilder {
     String id,
     String family,
     String host,
-    String fallback,
     List? ports,
     String country,
     String city,
     int max,
   ) {
-    var h = host.isEmpty ? fallback : host;
-    if (h.isEmpty || ports == null || ports.isEmpty) return;
+    if (host.isEmpty || ports == null || ports.isEmpty) return;
     for (final pRaw in ports) {
       if (out.length >= max) break;
       final port = int.tryParse('$pRaw') ?? 0;
       if (port < 1 || port > 65535) continue;
+
       final remark =
-          '${FreeServers.flagFor(country)} ${out.length + 1} ${FreeServers.countryName(country)}${city.isNotEmpty ? ' – $city' : ''}';
+          '${FreeServers.flagFor(country)} ${out.length + 1} \( {FreeServers.countryName(country)} \){city.isNotEmpty ? ' – $city' : ''} [$id]';
+
       if (family == 'ss') {
         final pass = tpl.ssPassword(id);
-        if (pass.isEmpty) continue;
-        final ui = base64
-            .encode(utf8.encode('${tpl.ssMethod(id)}:$pass'))
+        final method = tpl.ssMethod(id);
+        if (pass.isEmpty || method.isEmpty) continue;
+        final ui = base64Encode(utf8.encode('$method:$pass'))
             .replaceAll('=', '');
-        out.add('ss://$ui@$h:$port#${Uri.encodeComponent(remark)}');
-      } else {
+        out.add('ss://$ui@$host:\( port# \){Uri.encodeComponent(remark)}');
+        continue;
+      }
+
+      if (family == 'vmess') {
         final uuid = tpl.uuid(id);
         if (uuid.isEmpty) continue;
-        final o = {
+        final o = <String, dynamic>{
           'v': '2',
           'ps': remark,
-          'add': h,
+          'add': host,
           'port': '$port',
           'id': uuid,
           'aid': '0',
-          'scy': tpl.security(id),
-          'net': tpl.network(id),
+          'scy': tpl.security(id).isEmpty ? 'auto' : tpl.security(id),
+          'net': tpl.network(id).isEmpty ? 'tcp' : tpl.network(id),
           'type': 'none',
           'host': tpl.host(id),
           'path': tpl.path(id),
-          'tls': tpl.tls(id),
+          'tls': tpl.tls(id).isEmpty ? 'tls' : tpl.tls(id),
           'sni': tpl.sni(id),
           'alpn': '',
         };
         out.add('vmess://${base64Encode(utf8.encode(jsonEncode(o)))}');
+        continue;
+      }
+
+      if (family == 'vless') {
+        final uuid = tpl.vlessId(id);
+        if (uuid.isEmpty) continue;
+        final params = <String, String>{
+          'encryption': 'none',
+          'type': tpl.network(id).isEmpty ? 'tcp' : tpl.network(id),
+        };
+        final flow = tpl.flow(id);
+        if (flow.isNotEmpty) params['flow'] = flow;
+
+        final security = tpl.tls(id);
+        if (security == 'reality') {
+          params['security'] = 'reality';
+          final sni = tpl.sni(id);
+          final pbk = tpl.publicKey(id);
+          final sid = tpl.shortId(id);
+          final fp = tpl.fingerprint(id);
+          if (sni.isNotEmpty) params['sni'] = sni;
+          if (pbk.isNotEmpty) params['pbk'] = pbk;
+          if (sid.isNotEmpty) params['sid'] = sid;
+          params['fp'] = fp.isEmpty ? 'random' : fp;
+        } else if (security == 'tls') {
+          params['security'] = 'tls';
+          final sni = tpl.sni(id);
+          if (sni.isNotEmpty) params['sni'] = sni;
+        } else {
+          params['security'] = 'none';
+        }
+
+        final q = params.entries
+            .map((e) =>
+                '\( {Uri.encodeQueryComponent(e.key)}= \){Uri.encodeQueryComponent(e.value)}')
+            .join('&');
+        out.add(
+            'vless://$uuid@$host:$port?\( q# \){Uri.encodeComponent(remark)}');
       }
     }
   }
@@ -643,11 +671,17 @@ class _Templates {
   final snis = <String, String>{};
   final hosts = <String, String>{};
   final paths = <String, String>{};
+  final flows = <String, String>{};
+  final publicKeys = <String, String>{};
+  final shortIds = <String, String>{};
+  final fingerprints = <String, String>{};
+  final vlessIds = <String, String>{};
 
   static _Templates extract(Map<String, dynamic> data) {
     final t = _Templates();
     final tpls = data['templates'];
     if (tpls is! Map) return t;
+
     for (final entry in tpls.entries) {
       final key = '${entry.key}';
       Map<String, dynamic>? tpl;
@@ -661,6 +695,7 @@ class _Templates {
         continue;
       }
       if (tpl == null) continue;
+
       for (final obRaw in tpl['outbounds'] as List? ?? []) {
         if (obRaw is! Map) continue;
         final ob = obRaw.cast<String, dynamic>();
@@ -669,13 +704,17 @@ class _Templates {
         if (st is! Map) continue;
         final settings = st.cast<String, dynamic>();
         final ss = ob['streamSettings'];
+
         if (proto == 'shadowsocks') {
           final srv = settings['servers'] as List? ?? [];
           if (srv.isEmpty || srv[0] is! Map) continue;
           final s0 = (srv[0] as Map).cast<String, dynamic>();
           t.ssMethods[key] = '${s0['method'] ?? 'aes-256-gcm'}';
           t.ssPasswords[key] = '${s0['password'] ?? ''}';
-        } else if (proto == 'vmess') {
+          continue;
+        }
+
+        if (proto == 'vmess') {
           final vn = settings['vnext'] as List? ?? [];
           if (vn.isEmpty || vn[0] is! Map) continue;
           final v0 = (vn[0] as Map).cast<String, dynamic>();
@@ -684,60 +723,77 @@ class _Templates {
           final u = (users[0] as Map).cast<String, dynamic>();
           t.uuids[key] = '${u['id'] ?? ''}';
           t.securities[key] = '${u['security'] ?? 'auto'}';
-          if (ss is Map) {
-            final stream = ss.cast<String, dynamic>();
-            t.networks[key] = '${stream['network'] ?? 'tcp'}';
-            final sec = '${stream['security'] ?? ''}';
-            t.tlsMap[key] = sec == 'tls' ? 'tls' : sec;
-            final tlsSet = stream['tlsSettings'];
-            t.snis[key] =
-                tlsSet is Map ? '${tlsSet['serverName'] ?? ''}' : '';
-            final ws = stream['wsSettings'];
-            if (ws is Map) {
-              t.paths[key] = '${ws['path'] ?? ''}';
-              final headers = ws['headers'];
-              if (headers is Map) {
-                t.hosts[key] =
-                    '${headers['Host'] ?? headers['host'] ?? ''}';
-              }
-            }
-            final grpc = stream['grpcSettings'];
-            if (grpc is Map) {
+          _fillStream(t, key, ss);
+          continue;
+        }
 
-              t.paths[key] = '${grpc['serviceName'] ?? ''}';
-            }
-            final httpUp = stream['httpupgradeSettings'];
-            if (httpUp is Map) {
-              t.paths[key] = '${httpUp['path'] ?? ''}';
-              t.hosts[key] = '${httpUp['host'] ?? ''}';
-            }
-          }
+        if (proto == 'vless') {
+          final vn = settings['vnext'] as List? ?? [];
+          if (vn.isEmpty || vn[0] is! Map) continue;
+          final v0 = (vn[0] as Map).cast<String, dynamic>();
+          final users = v0['users'] as List? ?? [];
+          if (users.isEmpty || users[0] is! Map) continue;
+          final u = (users[0] as Map).cast<String, dynamic>();
+          t.vlessIds[key] = '${u['id'] ?? ''}';
+          t.flows[key] = '${u['flow'] ?? ''}';
+          _fillStream(t, key, ss);
         }
       }
     }
     return t;
   }
 
-  String _first(Map<String, String> m) {
-    for (final s in m.values) {
-      if (s.isNotEmpty) return s;
+  static void _fillStream(_Templates t, String key, dynamic ss) {
+    if (ss is! Map) return;
+    final stream = ss.cast<String, dynamic>();
+    t.networks[key] = '${stream['network'] ?? 'tcp'}';
+    final sec = '${stream['security'] ?? ''}';
+    t.tlsMap[key] = sec;
+
+    final tlsSet = stream['tlsSettings'];
+    if (tlsSet is Map) {
+      t.snis[key] = '${tlsSet['serverName'] ?? ''}';
     }
-    return '';
+
+    final reality = stream['realitySettings'];
+    if (reality is Map) {
+      t.snis[key] = '${reality['serverName'] ?? t.snis[key] ?? ''}';
+      t.publicKeys[key] = '${reality['publicKey'] ?? ''}';
+      t.shortIds[key] = '${reality['shortId'] ?? ''}';
+      t.fingerprints[key] = '${reality['fingerprint'] ?? 'random'}';
+    }
+
+    final ws = stream['wsSettings'];
+    if (ws is Map) {
+      t.paths[key] = '${ws['path'] ?? ''}';
+      final headers = ws['headers'];
+      if (headers is Map) {
+        t.hosts[key] = '${headers['Host'] ?? headers['host'] ?? ''}';
+      }
+    }
+    final grpc = stream['grpcSettings'];
+    if (grpc is Map) {
+      t.paths[key] = '${grpc['serviceName'] ?? ''}';
+    }
+    final httpUp = stream['httpupgradeSettings'];
+    if (httpUp is Map) {
+      t.paths[key] = '${httpUp['path'] ?? ''}';
+      t.hosts[key] = '${httpUp['host'] ?? ''}';
+    }
   }
 
-  String ssMethod(String id) =>
-      ssMethods[id] ??
-      (_first(ssMethods).isEmpty ? 'aes-256-gcm' : _first(ssMethods));
-  String ssPassword(String id) => ssPasswords[id] ?? _first(ssPasswords);
-  String uuid(String id) => uuids[id] ?? _first(uuids);
-  String security(String id) =>
-      securities[id] ??
-      (_first(securities).isEmpty ? 'auto' : _first(securities));
-  String network(String id) =>
-      networks[id] ?? (_first(networks).isEmpty ? 'tcp' : _first(networks));
-  String tls(String id) =>
-      tlsMap[id] ?? (_first(tlsMap).isEmpty ? 'tls' : _first(tlsMap));
-  String sni(String id) => snis[id] ?? _first(snis);
-  String host(String id) => hosts[id] ?? _first(hosts);
-  String path(String id) => paths[id] ?? _first(paths);
+  String ssMethod(String id) => ssMethods[id] ?? '';
+  String ssPassword(String id) => ssPasswords[id] ?? '';
+  String uuid(String id) => uuids[id] ?? '';
+  String vlessId(String id) => vlessIds[id] ?? '';
+  String security(String id) => securities[id] ?? '';
+  String network(String id) => networks[id] ?? '';
+  String tls(String id) => tlsMap[id] ?? '';
+  String sni(String id) => snis[id] ?? '';
+  String host(String id) => hosts[id] ?? '';
+  String path(String id) => paths[id] ?? '';
+  String flow(String id) => flows[id] ?? '';
+  String publicKey(String id) => publicKeys[id] ?? '';
+  String shortId(String id) => shortIds[id] ?? '';
+  String fingerprint(String id) => fingerprints[id] ?? '';
 }
