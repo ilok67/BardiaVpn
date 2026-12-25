@@ -43,16 +43,22 @@ class ProfilePing {
     }
     final hp = _hostPort(p);
     if (hp == null) return null;
-    final sw = Stopwatch()..start();
-    try {
-      final socket = await Socket.connect(hp.$1, hp.$2,
-          timeout: const Duration(seconds: 4));
-      sw.stop();
-      socket.destroy();
-      return sw.elapsedMilliseconds;
-    } catch (_) {
-      return null;
+    final samples = <int>[];
+    for (var i = 0; i < 3; i++) {
+      final sw = Stopwatch()..start();
+      try {
+        final socket = await Socket.connect(hp.$1, hp.$2,
+            timeout: const Duration(seconds: 4));
+        sw.stop();
+        socket.destroy();
+        samples.add(sw.elapsedMilliseconds);
+      } catch (_) {
+        break;
+      }
     }
+    if (samples.isEmpty) return null;
+    samples.sort();
+    return samples[samples.length ~/ 2];
   }
 
   static Future<int?> _ikePing(String host, List<int> ports) async {
@@ -129,9 +135,7 @@ class ProfilePing {
   }
 
   static bool _isValidResponse(Uint8List data, Uint8List spi) =>
-      _looksLikeIke(data, 0, spi) ||
-      _looksLikeIke(data, 4, spi) ||
-      data.length >= 28;
+      _looksLikeIke(data, 0, spi) || _looksLikeIke(data, 4, spi);
 
   static bool _looksLikeIke(Uint8List data, int offset, Uint8List spi) {
     if (data.length < offset + 28) return false;
