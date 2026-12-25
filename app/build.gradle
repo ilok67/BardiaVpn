@@ -12,7 +12,7 @@ android {
         targetSdkVersion 36
 
         versionCode 105
-        versionName "6.2.1"
+        versionName "6.2.2"
 
         externalNativeBuild {
             ndkBuild {

@@ -16,7 +16,7 @@ import 'ping.dart';
 import 'profile.dart';
 import 'v2ray.dart';
 
-const appVersion = '6.2.1';
+const appVersion = '6.2.2';
 
 Future<bool> _isAdmin() async {
   try {
