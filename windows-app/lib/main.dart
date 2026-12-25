@@ -887,7 +887,20 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   }
 
   Future<void> _toggle(VpnProfile p) async {
-    if (_busyId != null) return;
+    if (_busyId != null && _busyId != p.id) {
+      final ok = await _confirmSwitch(p);
+      if (!ok) return;
+      await _cancelConnect();
+      while (_busyId != null) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    } else if (_busyId != null) {
+      return;
+    }
+    if (_connectedId != null && _connectedId != p.id) {
+      final ok = await _confirmSwitch(p);
+      if (!ok) return;
+    }
     _cancelRequested = false;
     setState(() {
       _selectedId = p.id;
@@ -939,6 +952,30 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     }
   }
 
+  Future<bool> _confirmSwitch(VpnProfile p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('تغییر اتصال', 'Switch connection')),
+        content: Text(tr(
+          'اتصال فعلی قطع و به «${_displayName(p.name)}» وصل شود؟',
+          'Disconnect the current connection and connect to "${_displayName(p.name)}"?',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('لغو', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('بله', 'Yes')),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
   Future<void> _cancelConnect() async {
     _cancelRequested = true;
     await Ikev2.cancelConnect();
@@ -948,7 +985,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     if (mounted) {
       setState(() {
         _connectedId = null;
-        _busyId = null;
       });
     }
     _updateTray();

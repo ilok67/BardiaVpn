@@ -330,13 +330,13 @@ class Ikev2 {
             .map((s) => s.trim())
             .where((s) => s.isNotEmpty)
             .toList();
+        if (names.isNotEmpty) await _ipv6Marker.writeAsString(names.join('\n'));
         for (final n in names) {
           final o = await _ps(
               "Disable-NetAdapterBinding -Name '${n.replaceAll("'", "''")}' "
               "-ComponentID ms_tcpip6 -ErrorAction Stop");
           log.writeln('disable $n: $o');
         }
-        if (names.isNotEmpty) await _ipv6Marker.writeAsString(names.join('\n'));
       } else if (_ipv6Marker.existsSync()) {
         for (final n in (await _ipv6Marker.readAsString()).split('\n')) {
           if (n.trim().isEmpty) continue;
