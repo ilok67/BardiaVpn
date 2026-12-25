@@ -1,7 +1,7 @@
 name: bardia_vpn_windows
 description: BardiaVpn for Windows (IKEv2 + V2Ray)
 publish_to: "none"
-version: 6.2.2+3
+version: 6.2.1+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
