@@ -54,7 +54,22 @@ jobs:
           Rename-Item windows-app\build\windows\x64\runner\Release\bardia_vpn_windows.exe $exec
           .\warp-packer.exe --arch windows-x64 --input_dir windows-app\build\windows\x64\runner\Release --exec $exec --output BardiaVpn-x64.exe
           Invoke-WebRequest -Uri https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe -OutFile rcedit.exe
-          .\rcedit.exe BardiaVpn-x64.exe --set-icon windows-app\assets\app_icon.ico
+          @'
+          import struct, subprocess
+          path = 'BardiaVpn-x64.exe'
+          data = open(path, 'rb').read()
+          pe = struct.unpack_from('<I', data, 0x3c)[0]
+          count = struct.unpack_from('<H', data, pe + 6)[0]
+          table = pe + 24 + struct.unpack_from('<H', data, pe + 20)[0]
+          end = max(sum(struct.unpack_from('<II', data, table + i * 40 + 16)) for i in range(count))
+          stub, payload = data[:end], data[end:]
+          assert payload[:2] == b'\x1f\x8b', 'payload not found'
+          open('stub.exe', 'wb').write(stub)
+          subprocess.check_call(['./rcedit.exe', 'stub.exe', '--set-icon', 'windows-app/assets/app_icon.ico'])
+          open(path, 'wb').write(open('stub.exe', 'rb').read() + payload)
+          '@ | Set-Content seticon.py
+          python seticon.py
+          if ($LASTEXITCODE -ne 0) { throw "set icon failed" }
           Get-Item BardiaVpn-x64.exe
 
       - uses: actions/upload-artifact@v4
