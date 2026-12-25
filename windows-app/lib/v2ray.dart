@@ -253,7 +253,7 @@ class V2Ray {
       await _clearOwnProxy();
       onUnexpectedExit?.call();
     });
-    await Future<void>.delayed(const Duration(seconds: 1));
+    await Future<void>.delayed(const Duration(seconds: 3));
     if (_process == null) {
       final msg = _lastError ?? 'sing-box crashed immediately';
       throw Exception('V2Ray failed: $msg');
@@ -265,7 +265,12 @@ class V2Ray {
     final p = _process;
     _process = null;
     try {
-      p?.kill();
+      p?.kill(ProcessSignal.sigkill);
+      if (p != null) {
+        try {
+          await Process.run('taskkill.exe', ['/F', '/PID', '${p.pid}']);
+        } catch (_) {}
+      }
     } catch (_) {}
     await _clearOwnProxy();
   }
