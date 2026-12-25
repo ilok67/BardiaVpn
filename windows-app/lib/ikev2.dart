@@ -401,12 +401,14 @@ class Ikev2 {
       '-NoProfile',
       '-Command',
       "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
-          "\$phys = (Get-NetIPAddress -InterfaceIndex \$idx -AddressFamily IPv4 | Where-Object { \$_.IPAddress -ne '$vip' -and \$_.PrefixOrigin -ne 'WellKnown' } | Sort-Object { if (\$_.PrefixOrigin -eq 'Dhcp') { 0 } else { 1 } } | Select-Object -First 1).IPAddress; "
+          "\$phys = (Get-NetIPAddress -InterfaceIndex \$idx -AddressFamily IPv4 | Where-Object { \$_.IPAddress -ne '$vip' -and \$_.PrefixOrigin -ne 'WellKnown' -and \$_.PrefixLength -ne 32 } | Sort-Object { if (\$_.PrefixOrigin -eq 'Dhcp') { 0 } else { 1 } } | Select-Object -First 1).IPAddress; "
           "Add-Type -Namespace Bardia -Name Ip -MemberDefinition '[DllImport(\"iphlpapi.dll\")] public static extern uint AddIPAddress(uint addr, uint mask, uint ifIndex, out uint ctx, out uint inst); [DllImport(\"iphlpapi.dll\")] public static extern uint DeleteIPAddress(uint ctx);'; "
           "\$b = [System.Net.IPAddress]::Parse('$vip').GetAddressBytes(); \$a = [BitConverter]::ToUInt32(\$b, 0); "
           "\$ctx = 0; \$inst = 0; \$rc = [Bardia.Ip]::AddIPAddress(\$a, 4294967295, \$idx, [ref]\$ctx, [ref]\$inst); "
+          "\$dns = ((Get-DnsClientServerAddress -InterfaceIndex \$idx -AddressFamily IPv4).ServerAddresses -join ','); "
+          "\$static = \$false; if (\$phys) { \$static = ((Get-NetIPAddress -IPAddress \$phys | Select-Object -First 1).PrefixOrigin -ne 'Dhcp') }; "
           "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8; "
-          "Write-Output \"\$ctx|\$phys|\$rc\"",
+          "Write-Output \"\$ctx|\$phys|\$rc|\$(if (\$static) { \$dns } else { '' })\"",
     ]).timeout(const Duration(seconds: 30));
     try {
       await _vipMarker.writeAsString('$vip|${r.stdout.toString().trim()}');
@@ -420,6 +422,10 @@ class Ikev2 {
       final vip = parts.isNotEmpty ? parts[0] : '';
       final ctx = parts.length > 1 ? parts[1] : '0';
       final phys = parts.length > 2 ? parts[2] : '';
+      final dns = parts.length > 4 ? parts[4] : '';
+      final dnsCmd = dns.isNotEmpty
+          ? "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses ${dns.split(',').map((d) => "'$d'").join(',')}"
+          : "Set-DnsClientServerAddress -InterfaceIndex \$idx -ResetServerAddresses";
       if (vip.isNotEmpty) {
         await _powershell(
             "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
@@ -427,7 +433,7 @@ class Ikev2 {
             "if ($ctx -ne 0) { [Bardia.Ip]::DeleteIPAddress($ctx) | Out-Null }; "
             "Remove-NetIPAddress -IPAddress $vip -Confirm:\$false -ErrorAction SilentlyContinue; "
             "${phys.isNotEmpty ? "Set-NetIPAddress -IPAddress $phys -SkipAsSource \$false -ErrorAction SilentlyContinue; " : ''}"
-            "Set-DnsClientServerAddress -InterfaceIndex \$idx -ResetServerAddresses");
+            "$dnsCmd");
       }
       await _vipMarker.delete();
     } catch (_) {}
