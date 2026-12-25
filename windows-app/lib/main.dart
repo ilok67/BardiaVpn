@@ -999,6 +999,8 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     try {
       await windowManager.ensureInitialized();
       await windowManager.setPreventClose(true);
+      await windowManager.setMaximizable(false);
+      await windowManager.setResizable(false);
       windowManager.addListener(this);
       if (!Cores.dir.existsSync()) {
         Cores.dir.createSync(recursive: true);
