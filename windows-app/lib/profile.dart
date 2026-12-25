@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
-final appLang = ValueNotifier<String>('fa');
+final appLang = ValueNotifier<String>('en');
 
 String tr(String fa, String en) => appLang.value == 'en' ? en : fa;
 

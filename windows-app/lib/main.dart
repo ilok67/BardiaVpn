@@ -247,7 +247,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
         V2Ray.tunMode = j['tun'] as bool? ?? true;
         _tab = j['tab'] == 1 ? 1 : 0;
         _selectedId = j['selected'] as String?;
-        appLang.value = j['lang'] == 'en' ? 'en' : 'fa';
+        appLang.value = j['lang'] == 'fa' ? 'fa' : 'en';
       });
       _updateTray();
     } catch (_) {}
@@ -1725,7 +1725,9 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
               ),
               const SizedBox(height: 4),
               Directionality(
-                textDirection: TextDirection.ltr,
+                textDirection: appLang.value == 'en'
+                    ? TextDirection.ltr
+                    : TextDirection.rtl,
                 child: Row(
                   children: [
                     Expanded(

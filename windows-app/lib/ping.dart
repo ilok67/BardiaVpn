@@ -63,7 +63,9 @@ class ProfilePing {
       final addrs = await InternetAddress.lookup(host)
           .timeout(const Duration(seconds: 2));
       if (addrs.isEmpty) return null;
-      final addr = addrs.first;
+      final addr = addrs.firstWhere(
+          (a) => a.type == InternetAddressType.IPv4,
+          orElse: () => addrs.first);
 
       final rnd = Random.secure();
       final spi =
