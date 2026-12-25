@@ -101,7 +101,7 @@ class Ikev2 {
         '        mobike = yes\n'
         '        encap = ${p.port == 4500 ? 'yes' : 'no'}\n'
         '        dpd_delay = 30s\n'
-        '        vips = 0.0.0.0, ::\n'
+        '        vips = ${vip ?? '0.0.0.0, ::'}\n'
         '\n'
         '${localBlock.toString()}\n'
         '\n'
