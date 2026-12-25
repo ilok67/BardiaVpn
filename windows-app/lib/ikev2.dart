@@ -224,6 +224,7 @@ class Ikev2 {
 
   static Future<void> restoreWindowsIkeIfNeeded() async {
     try {
+      if (!await isConnected()) await _setBlockIpv6(false);
       if (!_windowsIkeMarker.existsSync()) return;
       if (await isConnected()) return;
       await _run('sc.exe', ['stop', serviceName]);
@@ -299,37 +300,55 @@ class Ikev2 {
 
   static const _blockIpv6Rule = 'BardiaVpnBlockIPv6';
 
-  static Future<void> _setBlockIpv6(bool enable) async {
-    try {
-      await Process.run('powershell.exe', [
-        '-NoProfile',
-        '-Command',
-        "Remove-NetFirewallRule -DisplayName '$_blockIpv6Rule' -ErrorAction SilentlyContinue",
-      ]);
-      final idx = await _defaultAdapterIndex();
-      if (enable) {
-        await Process.run('powershell.exe', [
-          '-NoProfile',
-          '-Command',
-          "New-NetFirewallRule -DisplayName '$_blockIpv6Rule' -Direction Outbound -Action Block -RemoteAddress '::/0' -Profile Any | Out-Null",
-        ]);
-        if (idx != null) {
-          await Process.run('powershell.exe', [
-            '-NoProfile',
-            '-Command',
-            "Disable-NetAdapterBinding -InterfaceIndex $idx -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue",
-          ]);
-        }
-      } else if (idx != null) {
-        await Process.run('powershell.exe', [
-          '-NoProfile',
-          '-Command',
-          "Enable-NetAdapterBinding -InterfaceIndex $idx -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue",
-        ]);
-      }
-    } catch (_) {}
+  static File get _ipv6Marker => File(Cores.path('ipv6-disabled.txt'));
+  static File get _ipv6Log => File(Cores.path('ipv6-block.log'));
+
+  static Future<String> _ps(String cmd) async {
+    final r = await Process.run('powershell.exe', ['-NoProfile', '-Command', cmd])
+        .timeout(const Duration(seconds: 30));
+    return '${r.stdout}${r.stderr}'.trim();
   }
 
+  static Future<void> _setBlockIpv6(bool enable) async {
+    final log = StringBuffer();
+    try {
+      log.writeln(await _ps(
+          "Remove-NetFirewallRule -DisplayName '$_blockIpv6Rule' -ErrorAction SilentlyContinue"));
+      if (enable) {
+        log.writeln(await _ps(
+            "New-NetFirewallRule -DisplayName '$_blockIpv6Rule' -Direction Outbound "
+            "-Action Block -RemoteAddress '::/1','8000::/1' -Profile Any -ErrorAction Stop | Out-Null"));
+        final names = (await _ps(
+                "Get-NetAdapter | Where-Object { \$_.Status -eq 'Up' } | ForEach-Object { "
+                "\$b = Get-NetAdapterBinding -Name \$_.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue; "
+                "if (\$b -and \$b.Enabled) { \$_.Name } }"))
+            .split('\n')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        for (final n in names) {
+          final o = await _ps(
+              "Disable-NetAdapterBinding -Name '${n.replaceAll("'", "''")}' "
+              "-ComponentID ms_tcpip6 -ErrorAction Stop");
+          log.writeln('disable $n: $o');
+        }
+        if (names.isNotEmpty) await _ipv6Marker.writeAsString(names.join('\n'));
+      } else if (_ipv6Marker.existsSync()) {
+        for (final n in (await _ipv6Marker.readAsString()).split('\n')) {
+          if (n.trim().isEmpty) continue;
+          log.writeln(await _ps(
+              "Enable-NetAdapterBinding -Name '${n.trim().replaceAll("'", "''")}' "
+              "-ComponentID ms_tcpip6 -ErrorAction SilentlyContinue"));
+        }
+        await _ipv6Marker.delete();
+      }
+    } catch (e) {
+      log.writeln('error: $e');
+    }
+    try {
+      await _ipv6Log.writeAsString(log.toString());
+    } catch (_) {}
+  }
 
   static Future<int?> _defaultAdapterIndex() async {
     try {
