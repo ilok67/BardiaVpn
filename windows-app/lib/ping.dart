@@ -43,22 +43,16 @@ class ProfilePing {
     }
     final hp = _hostPort(p);
     if (hp == null) return null;
-    final samples = <int>[];
-    for (var i = 0; i < 3; i++) {
-      final sw = Stopwatch()..start();
-      try {
-        final socket = await Socket.connect(hp.$1, hp.$2,
-            timeout: const Duration(seconds: 4));
-        sw.stop();
-        socket.destroy();
-        samples.add(sw.elapsedMilliseconds);
-      } catch (_) {
-        break;
-      }
+    final sw = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(hp.$1, hp.$2,
+          timeout: const Duration(seconds: 4));
+      sw.stop();
+      socket.destroy();
+      return sw.elapsedMilliseconds;
+    } catch (_) {
+      return null;
     }
-    if (samples.isEmpty) return null;
-    samples.sort();
-    return samples[samples.length ~/ 2];
   }
 
   static Future<int?> _ikePing(String host, List<int> ports) async {
