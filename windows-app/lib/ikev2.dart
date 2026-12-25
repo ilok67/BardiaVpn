@@ -455,7 +455,8 @@ class Ikev2 {
   static Future<void> cancelConnect() async {
     _cancelled = true;
     try {
-      await _swanctl(['--terminate', '--ike', 'bardia']);
+      await _swanctl(['--terminate', '--ike', 'bardia'])
+          .timeout(const Duration(seconds: 2));
     } catch (_) {}
   }
 
@@ -466,6 +467,7 @@ class Ikev2 {
       await _removeVipAlias();
       await _writeConfig(p);
       await _ensureService();
+      if (_cancelled) throw Exception('cancelled');
       final lf = File(Cores.path('charon.log'));
       _logStart = lf.existsSync() ? lf.lengthSync() : 0;
       var r = await _swanctlRetry(['--load-creds', '--noprompt']);
@@ -476,6 +478,7 @@ class Ikev2 {
       if (r.exitCode != 0) {
         throw Exception('load-conns: ${r.stdout} ${r.stderr}');
       }
+      if (_cancelled) throw Exception('cancelled');
       r = await _swanctlRetry(['--initiate', '--child', 'net']);
       String? triedVip;
       for (var attempt = 0;
@@ -512,6 +515,7 @@ class Ikev2 {
             'اتصال ناموفق بود.$detail\nجزئیات در لاگ برنامه است.',
             'Connection failed.$detail\nDetails are in the app log.'));
       }
+      if (_cancelled) throw Exception('cancelled');
       final actualVip = await _readVipFromLog();
       if (actualVip != null && actualVip != triedVip) {
         await _addVipAlias(actualVip);
