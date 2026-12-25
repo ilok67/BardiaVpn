@@ -426,7 +426,7 @@ class Ikev2 {
         throw Exception(tr('اتصال ناموفق بود:\n${r.stdout}\n${r.stderr}', 'Connection failed:\n${r.stdout}\n${r.stderr}'));
       }
       await _forceVipSource();
-      await _setBlockIpv6(p.blockIpv6);
+      await _setBlockIpv6(true);
     } catch (_) {
       await disconnect();
       rethrow;
