@@ -525,16 +525,22 @@ class Ikev2 {
   }
 
   static Future<void> disconnect() async {
-    await _setBlockIpv6(false);
-    await _removeVipAlias();
-    try {
-      await _swanctl(['--terminate', '--ike', 'bardia']);
-    } catch (_) {}
+    await Future.wait([
+      _setBlockIpv6(false),
+      _removeVipAlias(),
+      () async {
+        try {
+          await _swanctl(['--terminate', '--ike', 'bardia']);
+        } catch (_) {}
+      }(),
+    ]);
     try {
       await _run('sc.exe', ['stop', serviceName]);
-      await _waitForState('STOPPED', seconds: 5);
     } catch (_) {}
-    await _restoreWindowsIke();
+    await Future.wait([
+      _waitForState('STOPPED', seconds: 5),
+      _restoreWindowsIke(),
+    ]);
   }
 
   static Future<bool> isConnected() async {
