@@ -349,7 +349,7 @@ class Ikev2 {
       "\$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { \$_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex; "
           "\$phys = (Get-NetIPAddress -InterfaceIndex \$idx -AddressFamily IPv4 | Where-Object { \$_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress; "
           "Add-Type -Namespace Bardia -Name Ip -MemberDefinition '[DllImport(\"iphlpapi.dll\")] public static extern uint AddIPAddress(uint addr, uint mask, uint ifIndex, out uint ctx, out uint inst); [DllImport(\"iphlpapi.dll\")] public static extern uint DeleteIPAddress(uint ctx);'; "
-          "\$b = [System.Net.IPAddress]::Parse('$vip').GetAddressBytes(); [Array]::Reverse(\$b); \$a = [BitConverter]::ToUInt32(\$b, 0); "
+          "\$b = [System.Net.IPAddress]::Parse('$vip').GetAddressBytes(); \$a = [BitConverter]::ToUInt32(\$b, 0); "
           "\$ctx = 0; \$inst = 0; \$rc = [Bardia.Ip]::AddIPAddress(\$a, 4294967295, \$idx, [ref]\$ctx, [ref]\$inst); "
           "Set-DnsClientServerAddress -InterfaceIndex \$idx -ServerAddresses 1.1.1.1,8.8.8.8; "
           "Write-Output \"\$ctx|\$phys|\$rc\"",
