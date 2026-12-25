@@ -32,7 +32,7 @@ jobs:
           ./Configure mingw64 \
             --cross-compile-prefix=x86_64-w64-mingw32- \
             --prefix="$GITHUB_WORKSPACE/openssl-build" \
-            enable-legacy no-shared no-asm no-tests
+            enable-legacy no-module no-shared no-asm no-tests
           make -j"$(nproc)"
           make install_sw
 
