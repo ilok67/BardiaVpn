@@ -167,7 +167,7 @@ class FreeServers {
   static String _stableId(String seed) {
     final dig = md5.convert(utf8.encode(seed)).bytes;
     final hex = dig.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
-    return '\( {hex.substring(0, 8)}- \){hex.substring(8, 12)}-\( {hex.substring(12, 16)}- \){hex.substring(16, 20)}-${hex.substring(20, 32)}';
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
   }
 
   static String _cleanCert(String? cert) {
@@ -274,7 +274,7 @@ class FreeServers {
 
   static Future<Map<String, dynamic>> _fetchServerListJson() async {
     final url =
-        '\( secondaryApi?platform=android&vip= \){_pick(vipValues)}&region=${_pick(secondaryRegions)}&app=$secondaryApp';
+        '$secondaryApi?platform=android&vip=${_pick(vipValues)}&region=${_pick(secondaryRegions)}&app=$secondaryApp';
     final blob = await _httpBytes(url, 'GET', null, 20000, 20000);
     return _decryptBlob(blob);
   }
@@ -332,13 +332,13 @@ class FreeServers {
       if ('${r['city']}'.isNotEmpty) name += ' – ${r['city']}';
       name += ' :${r['port']}';
       result.add(VpnProfile(
-        id: _stableId('secondary:\( {r['gateway']}: \){r['port']}'),
+        id: _stableId('secondary:${r['gateway']}:${r['port']}'),
         name: name,
         type: ProfileType.ikev2,
         gateway: '${r['gateway']}',
         port: r['port'] as int,
         username: secondaryUser,
-        password: md5Hex('\( {r['apiPassword']} \){r['serverHost']}'),
+        password: md5Hex('${r['apiPassword']}${r['serverHost']}'),
         certBase64: secondaryCa,
         remoteId: secondaryRemoteId,
         blockIpv6: true,
@@ -360,13 +360,13 @@ class FreeServers {
     Object? lastError;
     final body = form.entries
         .map((e) =>
-            '\( {Uri.encodeQueryComponent(e.key)}= \){Uri.encodeQueryComponent(e.value)}')
+            '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
         .join('&');
     final bodyBytes = utf8.encode(body);
     for (final base in baseUrls) {
       try {
         final bytes = await _httpBytes(
-          '\( {base.replaceAll(RegExp(r'/ \)'), '')}$path',
+          '${base.replaceAll(RegExp(r'/$'), '')}$path',
           'POST',
           bodyBytes,
           5000,
@@ -586,7 +586,7 @@ class V2RaySecondaryBuilder {
       if (port < 1 || port > 65535) continue;
 
       final remark =
-          '${FreeServers.flagFor(country)} ${out.length + 1} \( {FreeServers.countryName(country)} \){city.isNotEmpty ? ' – $city' : ''} [$id]';
+          '${FreeServers.flagFor(country)} ${out.length + 1} ${FreeServers.countryName(country)}${city.isNotEmpty ? ' – $city' : ''} [$id]';
 
       if (family == 'ss') {
         final pass = tpl.ssPassword(id);
@@ -594,7 +594,7 @@ class V2RaySecondaryBuilder {
         if (pass.isEmpty || method.isEmpty) continue;
         final ui = base64Encode(utf8.encode('$method:$pass'))
             .replaceAll('=', '');
-        out.add('ss://$ui@$host:\( port# \){Uri.encodeComponent(remark)}');
+        out.add('ss://$ui@$host:$port#${Uri.encodeComponent(remark)}');
         continue;
       }
 
@@ -652,10 +652,10 @@ class V2RaySecondaryBuilder {
 
         final q = params.entries
             .map((e) =>
-                '\( {Uri.encodeQueryComponent(e.key)}= \){Uri.encodeQueryComponent(e.value)}')
+                '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
             .join('&');
         out.add(
-            'vless://$uuid@$host:$port?\( q# \){Uri.encodeComponent(remark)}');
+            'vless://$uuid@$host:$port?$q#${Uri.encodeComponent(remark)}');
       }
     }
   }
