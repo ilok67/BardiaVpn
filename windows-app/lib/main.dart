@@ -419,11 +419,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                       'CA certificate, base64 (optional)',
                     ),
                   ),
-                  CheckboxListTile(
-                    title: const Text('Block IPv6'),
-                    value: blockIpv6,
-                    onChanged: (v) => setLocal(() => blockIpv6 = v ?? false),
-                  ),
                 ],
               ),
             ),
@@ -832,12 +827,6 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
                     field(remoteIdC, 'Remote ID'),
                     field(certC, tr('گواهی CA (base64)', 'CA certificate (base64)'),
                         maxLines: 3),
-                    CheckboxListTile(
-                      title: const Text('Block IPv6'),
-                      value: blockIpv6,
-                      onChanged: (v) =>
-                          setLocal(() => blockIpv6 = v ?? false),
-                    ),
                   ] else
                     field(linkC, 'Link', maxLines: 3),
                 ],
@@ -2340,8 +2329,8 @@ class _HelpPageState extends State<_HelpPage> {
           'Share: saves an IKEv2 profile as a .bvp file and copies a sing-box link.',
         ),
         tr(
-          'ویرایش: نام و Block IPv6 را تغییر می‌دهد.',
-          'Edit: changes the name and Block IPv6.',
+          'ویرایش: نام پروفایل را تغییر می‌دهد.',
+          'Edit: changes the profile name.',
         ),
         tr('حذف: پروفایل را پاک می‌کند.', 'Delete: removes the profile.'),
       ],
