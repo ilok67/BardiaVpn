@@ -520,6 +520,11 @@ class Ikev2 {
       if (actualVip != null && actualVip != triedVip) {
         await _addVipAlias(actualVip);
       }
+      final sas = await _swanctl(['--list-sas']);
+      if (!sas.stdout.toString().contains('ESTABLISHED')) {
+        throw Exception(tr('اتصال برقرار نشد. جزئیات در لاگ برنامه است.',
+            'Connection was not established. Details are in the app log.'));
+      }
       await _forceVipSource();
       await _setBlockIpv6(true);
     } catch (_) {
