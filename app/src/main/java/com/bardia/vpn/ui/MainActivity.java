@@ -360,12 +360,32 @@ public boolean onCreateOptionsMenu(Menu menu)
 
 	public void showShareAppDialog()
 	{
-		new AlertDialog.Builder(this)
-			.setTitle(R.string.share_app)
-			.setItems(new CharSequence[] {
-				getString(R.string.share_app_link),
-				getString(R.string.share_app_file)
-			}, (dialog, which) -> {
+		float d = getResources().getDisplayMetrics().density;
+		android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+		root.setOrientation(android.widget.LinearLayout.VERTICAL);
+		root.setPadding((int) (24 * d), (int) (20 * d), (int) (24 * d), (int) (12 * d));
+		android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+		bg.setColor(android.graphics.Color.parseColor("#1E293B"));
+		bg.setCornerRadius(24 * d);
+		root.setBackground(bg);
+		android.widget.TextView title = new android.widget.TextView(this);
+		title.setText(R.string.share_app);
+		title.setTextColor(android.graphics.Color.WHITE);
+		title.setTextSize(20);
+		title.setTypeface(null, android.graphics.Typeface.BOLD);
+		root.addView(title);
+		AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create();
+		int[] labels = {R.string.share_app_link, R.string.share_app_file};
+		for (int i = 0; i < labels.length; i++)
+		{
+			final int which = i;
+			android.widget.TextView row = new android.widget.TextView(this);
+			row.setText(labels[i]);
+			row.setTextColor(android.graphics.Color.WHITE);
+			row.setTextSize(16);
+			row.setPadding(0, (int) (18 * d), 0, (int) (6 * d));
+			row.setOnClickListener(v -> {
+				dialog.dismiss();
 				if (which == 0)
 				{
 					shareAppLink();
@@ -374,9 +394,23 @@ public boolean onCreateOptionsMenu(Menu menu)
 				{
 					shareAppFile();
 				}
-			})
-			.setNegativeButton(android.R.string.cancel, null)
-			.show();
+			});
+			root.addView(row);
+		}
+		android.widget.TextView cancel = new android.widget.TextView(this);
+		cancel.setText(android.R.string.cancel);
+		cancel.setTextColor(android.graphics.Color.parseColor("#4ADE80"));
+		cancel.setTextSize(15);
+		cancel.setTypeface(null, android.graphics.Typeface.BOLD);
+		cancel.setGravity(android.view.Gravity.END);
+		cancel.setPadding(0, (int) (18 * d), 0, (int) (8 * d));
+		cancel.setOnClickListener(v -> dialog.dismiss());
+		root.addView(cancel);
+		if (dialog.getWindow() != null)
+		{
+			dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+		}
+		dialog.show();
 	}
 
 	private void shareAppLink()
