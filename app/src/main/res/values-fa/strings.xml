@@ -394,7 +394,7 @@
     <string name="about_footer">متن‌باز · GNU GPL</string>
 
     <string name="changelog_title">تغییرات جدید</string>
-    <string name="changelog_body">• اگه رو گوشیت پروفایل های سینگ باکس کلا وصل نمیشدن الان تست کن اول پینگ بگیر بعد متصل شو به چنتای اولی  </string>
+    <string name="changelog_body">• گزینه‌ی ارسال برنامه به منو اضافه شد: لینک دانلود یا خود فایل برنامه را بفرستید.\n• اگه رو گوشیت پروفایل های سینگ باکس کلا وصل نمیشدن الان تست کن اول پینگ بگیر بعد متصل شو به چنتای اولی</string>
     <string name="changelog_ok">متوجه شدم</string>
 
     <string name="share_app">ارسال برنامه</string>
