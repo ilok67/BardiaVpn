@@ -403,8 +403,7 @@
     <string name="about_footer">Open source · GNU GPL</string>
 
     <string name="changelog_title">What\'s new</string>
-    <string name="changelog_body">• Share app added to the menu: send the download link or the app file itself.
-• Reported issues fixed.</string>
+    <string name="changelog_body">• Share app added to the menu: send the download link or the app file itself.\n• Reported issues fixed.</string>
     <string name="changelog_ok">Got it</string>
 
 

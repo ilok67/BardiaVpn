@@ -394,8 +394,7 @@
     <string name="about_footer">متن‌باز · GNU GPL</string>
 
     <string name="changelog_title">تغییرات جدید</string>
-    <string name="changelog_body">• گزینه‌ی ارسال برنامه به منو اضافه شد: لینک دانلود یا خود فایل برنامه را بفرستید.
-• رفع مشکلات گزارش‌شده.</string>
+    <string name="changelog_body">• گزینه‌ی ارسال برنامه به منو اضافه شد: لینک دانلود یا خود فایل برنامه را بفرستید.\n• رفع مشکلات گزارش‌شده.</string>
     <string name="changelog_ok">متوجه شدم</string>
 
     <string name="share_app">ارسال برنامه</string>
