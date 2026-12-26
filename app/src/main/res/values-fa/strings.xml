@@ -397,4 +397,9 @@
     <string name="changelog_body">• اگه رو گوشیت پروفایل های سینگ باکس کلا وصل نمیشدن الان تست کن اول پینگ بگیر بعد متصل شو به چنتای اولی  </string>
     <string name="changelog_ok">متوجه شدم</string>
 
+    <string name="share_app">ارسال برنامه</string>
+    <string name="share_app_link">ارسال لینک دانلود</string>
+    <string name="share_app_file">ارسال فایل برنامه</string>
+    <string name="share_app_text">بردیا وی‌پی‌ان %1$s
+%2$s</string>
 </resources>

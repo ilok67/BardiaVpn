@@ -32,4 +32,10 @@
         android:title="@string/pref_title"
         app:showAsAction="withText" />
 
+    <item
+        android:id="@+id/menu_share_app"
+        android:icon="@drawable/ic_share"
+        android:title="@string/share_app"
+        app:showAsAction="withText" />
+
 </menu>

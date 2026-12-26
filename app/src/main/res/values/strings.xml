@@ -408,4 +408,9 @@
 
 
 
+    <string name="share_app">Share app</string>
+    <string name="share_app_link">Send download link</string>
+    <string name="share_app_file">Send app file</string>
+    <string name="share_app_text">Bardia VPN %1$s
+%2$s</string>
 </resources>

@@ -334,12 +334,96 @@ public boolean onCreateOptionsMenu(Menu menu)
 				Intent logIntent = new Intent(this, LogActivity.class);
 				startActivity(logIntent);
 				return true;
+			case R.id.menu_share_app:
+				showShareAppDialog();
+				return true;
 			case R.id.menu_settings:
 				Intent settingsIntent = new Intent(this, SettingsActivity.class);
 				startActivity(settingsIntent);
 				return true;
 			default:
 				return super.onOptionsItemSelected(item);
+		}
+	}
+
+	private String appVersionName()
+	{
+		try
+		{
+			return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+		}
+		catch (Exception e)
+		{
+			return "";
+		}
+	}
+
+	private void showShareAppDialog()
+	{
+		new AlertDialog.Builder(this)
+			.setTitle(R.string.share_app)
+			.setItems(new CharSequence[] {
+				getString(R.string.share_app_link),
+				getString(R.string.share_app_file)
+			}, (dialog, which) -> {
+				if (which == 0)
+				{
+					shareAppLink();
+				}
+				else
+				{
+					shareAppFile();
+				}
+			})
+			.setNegativeButton(android.R.string.cancel, null)
+			.show();
+	}
+
+	private void shareAppLink()
+	{
+		String version = appVersionName();
+		String link = "https://github.com/ilok67/BardiaVpn/releases/download/"
+			+ version + "/app-release.apk";
+		Intent send = new Intent(Intent.ACTION_SEND);
+		send.setType("text/plain");
+		send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_app));
+		send.putExtra(Intent.EXTRA_TEXT, getString(R.string.share_app_text, version, link));
+		startActivity(Intent.createChooser(send, getString(R.string.share_app)));
+	}
+
+	private void shareAppFile()
+	{
+		try
+		{
+			String version = appVersionName();
+			java.io.File dir = new java.io.File(getCacheDir(), "profiles");
+			if (!dir.exists() && !dir.mkdirs())
+			{
+				throw new java.io.IOException("cannot create " + dir);
+			}
+			java.io.File file = new java.io.File(dir, "BardiaVpn-" + version + ".apk");
+			try (java.io.InputStream in = new java.io.FileInputStream(getApplicationInfo().sourceDir);
+				java.io.OutputStream out = new java.io.FileOutputStream(file))
+			{
+				byte[] buf = new byte[65536];
+				int n;
+				while ((n = in.read(buf)) > 0)
+				{
+					out.write(buf, 0, n);
+				}
+			}
+			android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this,
+				getPackageName() + ".fileprovider", file);
+			Intent send = new Intent(Intent.ACTION_SEND);
+			send.setType("application/vnd.android.package-archive");
+			send.putExtra(Intent.EXTRA_STREAM, uri);
+			send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_app));
+			send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+			startActivity(Intent.createChooser(send, getString(R.string.share_app)));
+		}
+		catch (Exception e)
+		{
+			android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
 		}
 	}
 
