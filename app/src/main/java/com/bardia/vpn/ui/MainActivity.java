@@ -358,7 +358,7 @@ public boolean onCreateOptionsMenu(Menu menu)
 		}
 	}
 
-	private void showShareAppDialog()
+	public void showShareAppDialog()
 	{
 		new AlertDialog.Builder(this)
 			.setTitle(R.string.share_app)

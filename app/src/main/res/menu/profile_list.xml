@@ -29,4 +29,8 @@
         android:id="@+id/about"
         android:title="@string/about"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/menu_share_app"
+        android:title="@string/share_app"
+        app:showAsAction="never" />
 </menu>

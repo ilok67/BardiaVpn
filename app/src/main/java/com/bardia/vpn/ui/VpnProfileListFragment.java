@@ -465,6 +465,11 @@ public boolean onMenuItemSelected(@NonNull MenuItem menuItem)
 		.show();
 	return true;
 }
+	if (menuItem.getItemId() == R.id.menu_share_app)
+	{
+		((MainActivity) requireActivity()).showShareAppDialog();
+		return true;
+	}
 	if (menuItem.getItemId() == R.id.app_filter)
 {
 	final android.content.SharedPreferences prefs =
