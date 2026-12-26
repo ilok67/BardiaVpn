@@ -54,6 +54,10 @@ public final class MenuPanel
 			return R.drawable.ic_help;
 		}
 		
+		if (id == R.id.menu_share_app)
+		{
+			return R.drawable.ic_share;
+		}
 		if (id == R.id.about)
 		{
 			return R.drawable.ic_info;

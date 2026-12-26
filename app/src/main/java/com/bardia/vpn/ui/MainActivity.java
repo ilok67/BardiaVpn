@@ -161,13 +161,44 @@ showTab(start);
     {
         return;
     }
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.changelog_title)
-        .setMessage(R.string.changelog_body)
-        .setPositiveButton(R.string.changelog_ok, (d, w) ->
-            prefs.edit().putBoolean(key, true).apply())
-        .setCancelable(false)
-        .show();
+    float d = getResources().getDisplayMetrics().density;
+    android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+    root.setOrientation(android.widget.LinearLayout.VERTICAL);
+    root.setPadding((int) (24 * d), (int) (20 * d), (int) (24 * d), (int) (12 * d));
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setColor(android.graphics.Color.parseColor("#1E293B"));
+    bg.setCornerRadius(24 * d);
+    root.setBackground(bg);
+    android.widget.TextView title = new android.widget.TextView(this);
+    title.setText(R.string.changelog_title);
+    title.setTextColor(android.graphics.Color.WHITE);
+    title.setTextSize(20);
+    title.setTypeface(null, android.graphics.Typeface.BOLD);
+    root.addView(title);
+    android.widget.TextView body = new android.widget.TextView(this);
+    body.setText(R.string.changelog_body);
+    body.setTextColor(android.graphics.Color.WHITE);
+    body.setTextSize(16);
+    body.setPadding(0, (int) (16 * d), 0, 0);
+    root.addView(body);
+    AlertDialog dialog = new AlertDialog.Builder(this).setView(root).setCancelable(false).create();
+    android.widget.TextView ok = new android.widget.TextView(this);
+    ok.setText(R.string.changelog_ok);
+    ok.setTextColor(android.graphics.Color.parseColor("#4ADE80"));
+    ok.setTextSize(15);
+    ok.setTypeface(null, android.graphics.Typeface.BOLD);
+    ok.setGravity(android.view.Gravity.END);
+    ok.setPadding(0, (int) (18 * d), 0, (int) (8 * d));
+    ok.setOnClickListener(v -> {
+        prefs.edit().putBoolean(key, true).apply();
+        dialog.dismiss();
+    });
+    root.addView(ok);
+    if (dialog.getWindow() != null)
+    {
+        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+    }
+    dialog.show();
 }
 
 	private Menu mOptionsMenu;
