@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
@@ -16,7 +17,7 @@ import 'ping.dart';
 import 'profile.dart';
 import 'v2ray.dart';
 
-const appVersion = '6.2.1';
+String appVersion = '6.2.2';
 
 Future<bool> _isAdmin() async {
   try {
@@ -52,6 +53,10 @@ void _cleanWarpCache() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final info = await PackageInfo.fromPlatform();
+    if (info.version.isNotEmpty) appVersion = info.version;
+  } catch (_) {}
   if (Platform.isWindows && !await _isAdmin()) {
     final exe = Platform.resolvedExecutable.replaceAll("'", "''");
     final r = await Process.run('powershell.exe', [
@@ -928,12 +933,21 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
           _stopStats();
           setState(() => _connectedId = null);
         }
+        if (_cancelRequested) return;
         if (p.type == ProfileType.ikev2) {
           await Ikev2.connect(p);
         } else {
           await V2Ray.connect(p);
         }
-        if (_cancelRequested) return;
+        if (_cancelRequested) {
+          if (p.type == ProfileType.ikev2) {
+            await Ikev2.disconnect();
+          } else {
+            await V2Ray.disconnect();
+          }
+          _stopStats();
+          return;
+        }
         setState(() => _connectedId = p.id);
         _startStats();
         if (p.type == ProfileType.v2ray && !V2Ray.tunMode) {
@@ -980,10 +994,8 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   }
 
   Future<void> _cancelConnect() async {
+    if (_cancelRequested) return;
     _cancelRequested = true;
-    await Ikev2.cancelConnect();
-    await Ikev2.disconnect();
-    await V2Ray.disconnect();
     _stopStats();
     if (mounted) {
       setState(() {
@@ -992,6 +1004,8 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
     }
     _updateTray();
     _toast(tr('اتصال لغو شد', 'Connection cancelled'));
+    V2Ray.cancelConnect();
+    unawaited(Ikev2.cancelConnect());
   }
 
   void _openUrl(String url) {
@@ -1187,7 +1201,12 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   int? _prevRx;
   int? _prevTx;
   DateTime? _prevAt;
-  String _statsLine = '';
+  final ValueNotifier<String> _statsLine = ValueNotifier('');
+  (int, int)? _lastIo;
+  String _lastDownSpeed = '—';
+  String _lastUpSpeed = '—';
+  bool _statsBusy = false;
+  int _statsGen = 0;
 
   Future<(int, int)?> _readTraffic() async {
     try {
@@ -1221,71 +1240,86 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   int _statsTicks = 0;
 
   Future<void> _statsTick() async {
-    _statsTicks++;
-    final c = _connected;
-    if (c != null &&
-        c.type == ProfileType.ikev2 &&
-        _busyId == null &&
-        _statsTicks % 5 == 0) {
-      try {
-        if (!await Ikev2.isConnected() &&
-            mounted &&
-            _connectedId == c.id &&
-            _busyId == null) {
-          _stopStats();
-          setState(() => _connectedId = null);
-          _toast(tr('اتصال قطع شد', 'Connection lost'));
-          _updateTray();
-          return;
+    if (_statsBusy) return;
+    _statsBusy = true;
+    final gen = _statsGen;
+    try {
+      _statsTicks++;
+      final c = _connected;
+      if (c != null &&
+          c.type == ProfileType.ikev2 &&
+          _busyId == null &&
+          _statsTicks % 10 == 0) {
+        try {
+          if (!await Ikev2.isConnected() &&
+              mounted &&
+              _statsGen == gen &&
+              _connectedId == c.id &&
+              _busyId == null) {
+            _stopStats();
+            setState(() => _connectedId = null);
+            _toast(tr('اتصال قطع شد', 'Connection lost'));
+            _updateTray();
+            return;
+          }
+        } catch (_) {}
+      }
+      if (_connectedId == null || _connectedAt == null) return;
+      final fresh = _statsTicks.isOdd || _lastIo == null;
+      final io = fresh ? await _readTraffic() : _lastIo;
+      if (io != null) _lastIo = io;
+      if (!mounted || _statsGen != gen || _connectedId == null) return;
+      final now = DateTime.now();
+      final connectedAt = _connectedAt;
+      if (connectedAt == null) return;
+      var downTotal = '—';
+      var upTotal = '—';
+      if (io != null) {
+        _baseRx ??= io.$1;
+        _baseTx ??= io.$2;
+        downTotal = _formatBytes(io.$1 - _baseRx!);
+        upTotal = _formatBytes(io.$2 - _baseTx!);
+        if (fresh && _prevRx != null && _prevAt != null) {
+          final sec =
+              now.difference(_prevAt!).inMilliseconds / 1000.0;
+          if (sec >= 0.2) {
+            _lastDownSpeed =
+                '${_formatBytes(((io.$1 - _prevRx!) / sec).round())}/s';
+            _lastUpSpeed =
+                '${_formatBytes(((io.$2 - _prevTx!) / sec).round())}/s';
+          }
         }
-      } catch (_) {}
-    }
-    if (_connectedId == null || _connectedAt == null) return;
-    final io = await _readTraffic();
-    if (!mounted || _connectedId == null) return;
-    final now = DateTime.now();
-    var downSpeed = '—';
-    var upSpeed = '—';
-    var downTotal = '—';
-    var upTotal = '—';
-    if (io != null) {
-      _baseRx ??= io.$1;
-      _baseTx ??= io.$2;
-      downTotal = _formatBytes(io.$1 - _baseRx!);
-      upTotal = _formatBytes(io.$2 - _baseTx!);
-      if (_prevRx != null && _prevAt != null) {
-        final sec =
-            now.difference(_prevAt!).inMilliseconds / 1000.0;
-        if (sec >= 0.2) {
-          downSpeed =
-              '${_formatBytes(((io.$1 - _prevRx!) / sec).round())}/s';
-          upSpeed =
-              '${_formatBytes(((io.$2 - _prevTx!) / sec).round())}/s';
+        if (fresh) {
+          _prevRx = io.$1;
+          _prevTx = io.$2;
+          _prevAt = now;
         }
       }
-      _prevRx = io.$1;
-      _prevTx = io.$2;
-      _prevAt = now;
-    }
-    final elapsed = now.difference(_connectedAt!).inSeconds;
-    final time =
-        '${(elapsed ~/ 3600).toString().padLeft(2, '0')}:${((elapsed % 3600) ~/ 60).toString().padLeft(2, '0')}:${(elapsed % 60).toString().padLeft(2, '0')}';
-    setState(() {
-      _statsLine = tr(
-        'مدت $time\nدانلود $downSpeed  ·  $downTotal\nآپلود $upSpeed  ·  $upTotal',
-        'Time $time\nDown $downSpeed  ·  $downTotal\nUp $upSpeed  ·  $upTotal',
+      final elapsed = now.difference(connectedAt).inSeconds;
+      final time =
+          '${(elapsed ~/ 3600).toString().padLeft(2, '0')}:${((elapsed % 3600) ~/ 60).toString().padLeft(2, '0')}:${(elapsed % 60).toString().padLeft(2, '0')}';
+      _statsLine.value = tr(
+        'مدت $time\nدانلود $_lastDownSpeed  ·  $downTotal\nآپلود $_lastUpSpeed  ·  $upTotal',
+        'Time $time\nDown $_lastDownSpeed  ·  $downTotal\nUp $_lastUpSpeed  ·  $upTotal',
       );
-    });
+    } finally {
+      _statsBusy = false;
+    }
   }
 
   void _startStats() {
+    _statsGen++;
     _connectedAt = DateTime.now();
     _baseRx = null;
     _baseTx = null;
     _prevRx = null;
     _prevTx = null;
     _prevAt = null;
-    _statsLine = '';
+    _lastIo = null;
+    _lastDownSpeed = '—';
+    _lastUpSpeed = '—';
+    _statsTicks = 0;
+    _statsLine.value = '';
     _statsTimer?.cancel();
     _statsTimer =
         Timer.periodic(const Duration(seconds: 1), (_) => _statsTick());
@@ -1293,10 +1327,12 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   }
 
   void _stopStats() {
+    _statsGen++;
     _statsTimer?.cancel();
     _statsTimer = null;
     _connectedAt = null;
-    _statsLine = '';
+    _lastIo = null;
+    _statsLine.value = '';
   }
 
   void _showMenuPanel() {
@@ -1620,17 +1656,25 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
               ],
             ),
           ],
-          if (connected != null && _statsLine.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              _statsLine,
-              style: const TextStyle(
-                color: Color(0xFFCBD5E1),
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-          ],
+          ValueListenableBuilder<String>(
+            valueListenable: _statsLine,
+            builder: (context, statsLine, _) {
+              if (connected == null || statsLine.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  statsLine,
+                  style: const TextStyle(
+                    color: Color(0xFFCBD5E1),
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
+                ),
+              );
+            },
+          ),
           if (busy) ...[
             const SizedBox(height: 12),
             const LinearProgressIndicator(
@@ -1865,6 +1909,7 @@ class _HomePageState extends State<HomePage> with WindowListener, TrayListener {
   @override
   void dispose() {
     _statsTimer?.cancel();
+    _statsLine.dispose();
     windowManager.removeListener(this);
     trayManager.removeListener(this);
     super.dispose();

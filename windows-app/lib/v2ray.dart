@@ -10,6 +10,17 @@ class V2Ray {
   static const proxyPort = 2080;
   static String? _lastError;
   static void Function()? onUnexpectedExit;
+  static bool _cancelled = false;
+
+  static void cancelConnect() {
+    _cancelled = true;
+    final proc = _process;
+    if (proc != null) {
+      try {
+        proc.kill(ProcessSignal.sigkill);
+      } catch (_) {}
+    }
+  }
 
   static Map<String, dynamic> _outboundFromLink(String link) {
     final uri = Uri.parse(link);
@@ -169,7 +180,9 @@ class V2Ray {
   }
 
   static Future<void> connect(VpnProfile p) async {
+    _cancelled = false;
     await Cores.ensureExtracted();
+    if (_cancelled) throw Exception('V2Ray cancelled');
     final config = {
       'log': {'level': 'warn'},
       'dns': {
@@ -220,6 +233,7 @@ class V2Ray {
     final file = File('${Cores.dir.path}\\singbox.json');
     await file.writeAsString(jsonEncode(config));
     await disconnect();
+    if (_cancelled) throw Exception('V2Ray cancelled');
     final logFile = File('${Cores.dir.path}\\singbox.log');
     _lastError = null;
     final proc = await Process.start(
@@ -228,6 +242,13 @@ class V2Ray {
       workingDirectory: Cores.dir.path,
     );
     _process = proc;
+    if (_cancelled) {
+      try {
+        proc.kill(ProcessSignal.sigkill);
+      } catch (_) {}
+      if (identical(_process, proc)) _process = null;
+      throw Exception('V2Ray cancelled');
+    }
     proc.stdout.transform(utf8.decoder).listen((line) {
       try {
         logFile.writeAsStringSync('$line\n', mode: FileMode.append);
@@ -253,8 +274,11 @@ class V2Ray {
       await _clearOwnProxy();
       onUnexpectedExit?.call();
     });
-    await Future<void>.delayed(const Duration(seconds: 3));
-    if (_process == null) {
+    await Future.any<void>([
+      Future<void>.delayed(const Duration(seconds: 3)),
+      proc.exitCode.then((_) {}),
+    ]);
+    if (!identical(_process, proc)) {
       final msg = _lastError ?? 'sing-box crashed immediately';
       throw Exception('V2Ray failed: $msg');
     }
